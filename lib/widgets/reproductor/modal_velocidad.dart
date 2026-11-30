@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../constantes/colores_app.dart';
+import '../../servicios/servicio_preferencias.dart';
 
 /// Panel lateral con rueda de selección cinemática para la velocidad de reproducción.
 ///
@@ -203,26 +204,32 @@ class _ModalVelocidadState extends State<ModalVelocidad> {
 
     return Material(
       color: Colors.transparent,
-      child: Container(
-        width: anchoPanel,
-        height: double.infinity,
-        decoration: BoxDecoration(
-          color: ColoresApp.fondoModalTranslucido,
-          borderRadius: const BorderRadius.horizontal(
-            left: Radius.circular(18),
-          ),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.15),
-            width: 1.0,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.28),
-              blurRadius: 16,
-              offset: const Offset(-4, 0),
+      child: ValueListenableBuilder<double>(
+        valueListenable: ServicioPreferencias.opacidadPanelesNotifier,
+        builder: (context, opacidad, child) {
+          return Container(
+            width: anchoPanel,
+            height: double.infinity,
+            decoration: BoxDecoration(
+              color: ServicioPreferencias.colorFondoPanelReproductor(opacidad),
+              borderRadius: const BorderRadius.horizontal(
+                left: Radius.circular(18),
+              ),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.15),
+                width: 1.0,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.28),
+                  blurRadius: 16,
+                  offset: const Offset(-4, 0),
+                ),
+              ],
             ),
-          ],
-        ),
+            child: child,
+          );
+        },
         child: SafeArea(
           left: false,
           child: Column(

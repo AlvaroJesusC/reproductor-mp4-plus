@@ -1,9 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_opciones_reproduccion.dart';
+import 'panel_acoplado_reproductor.dart';
 
-/// Diálogo modal en español para elegir la relación de aspecto del video.
-class ModalAspecto extends StatelessWidget {
+/// Panel adaptativo acoplado para elegir la relación de aspecto del video en vivo.
+///
+/// - En horizontal: se acopla en el lateral derecho (`244–292 px`) con barrera
+///   transparente para comprobar el encuadre del video en tiempo real sin tapar el centro.
+/// - En vertical: se despliega como hoja compacta inferior para mantener despejado el video.
+class ModalAspecto extends StatefulWidget {
   final ModoRelacionAspecto aspectoActual;
   final ValueChanged<ModoRelacionAspecto> alSeleccionarAspecto;
 
@@ -13,93 +22,216 @@ class ModalAspecto extends StatelessWidget {
     required this.alSeleccionarAspecto,
   });
 
+  /// Muestra el panel de ajuste de pantalla acoplado al lateral derecho o abajo.
+  static Future<void> mostrar(
+    BuildContext context, {
+    required ModoRelacionAspecto aspectoActual,
+    required ValueChanged<ModoRelacionAspecto> alSeleccionarAspecto,
+  }) {
+    return PanelAcopladoReproductor.mostrar<void>(
+      context,
+      barrierLabel: 'Cerrar ajuste de pantalla',
+      // Barrera transparente para evaluar el recorte/encuadre del video en vivo
+      barrierColor: Colors.transparent,
+      builder: (_) => ModalAspecto(
+        aspectoActual: aspectoActual,
+        alSeleccionarAspecto: alSeleccionarAspecto,
+      ),
+    );
+  }
+
+  @override
+  State<ModalAspecto> createState() => _ModalAspectoState();
+}
+
+class _ModalAspectoState extends State<ModalAspecto> {
+  late ModoRelacionAspecto _aspectoSeleccionado;
+
+  @override
+  void initState() {
+    super.initState();
+    _aspectoSeleccionado = widget.aspectoActual;
+  }
+
+  void _seleccionarModo(ModoRelacionAspecto modo) {
+    if (_aspectoSeleccionado == modo) return;
+    unawaited(HapticFeedback.selectionClick());
+    setState(() => _aspectoSeleccionado = modo);
+    widget.alSeleccionarAspecto(modo);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: ColoresApp.fondoModalTranslucido,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: Colors.white.withValues(alpha: 0.15),
-          width: 1.0,
-        ),
+    final esHorizontal = PanelAcopladoReproductor.esHorizontal(context);
+
+    return PanelAcopladoReproductor(
+      factorAnchoHorizontal: 0.34,
+      minAnchoHorizontal: 244.0,
+      maxAnchoHorizontal: 292.0,
+      factorAltoVertical: 0.56,
+      minAltoVertical: 260.0,
+      maxAltoVertical: 420.0,
+      child: Column(
+        mainAxisSize: esHorizontal ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          const EncabezadoPanelAcoplado(
+            icono: Icons.aspect_ratio_rounded,
+            titulo: 'Ajuste de pantalla',
+            subtitulo: 'Vista previa en tiempo real',
+          ),
+          Divider(
+            height: 1,
+            thickness: 0.8,
+            color: Colors.white.withValues(alpha: 0.10),
+          ),
+          if (esHorizontal)
+            Expanded(child: _construirListaOpciones())
+          else
+            Flexible(child: _construirListaOpciones()),
+        ],
       ),
-      child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.aspect_ratio_rounded,
-                    color: ColoresApp.acentoPrimario,
-                  ),
-                  const SizedBox(width: 10),
-                  const Text(
-                    'Ajuste de Pantalla / Aspecto',
-                    style: TextStyle(
-                      color: ColoresApp.textoPrincipal,
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
+    );
+  }
+
+  Widget _construirListaOpciones() {
+    return ListView.builder(
+      shrinkWrap: true,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
+      itemCount: ModoRelacionAspecto.values.length,
+      itemBuilder: (context, index) {
+        final modo = ModoRelacionAspecto.values[index];
+        return _OpcionModoAspecto(
+          modo: modo,
+          seleccionado: modo == _aspectoSeleccionado,
+          alPresionar: () => _seleccionarModo(modo),
+        );
+      },
+    );
+  }
+}
+
+class _OpcionModoAspecto extends StatelessWidget {
+  final ModoRelacionAspecto modo;
+  final bool seleccionado;
+  final VoidCallback alPresionar;
+
+  const _OpcionModoAspecto({
+    required this.modo,
+    required this.seleccionado,
+    required this.alPresionar,
+  });
+
+  static IconData _iconoPara(ModoRelacionAspecto modo) => switch (modo) {
+    ModoRelacionAspecto.ajustar => Icons.fit_screen_rounded,
+    ModoRelacionAspecto.rellenar => Icons.crop_free_rounded,
+    ModoRelacionAspecto.dieciseisNueve => Icons.crop_16_9_rounded,
+    ModoRelacionAspecto.cuatroTres => Icons.crop_landscape_rounded,
+    ModoRelacionAspecto.original => Icons.photo_size_select_actual_outlined,
+  };
+
+  static String _descripcionPara(ModoRelacionAspecto modo) => switch (modo) {
+    ModoRelacionAspecto.ajustar => 'Mantiene la proporción completa',
+    ModoRelacionAspecto.rellenar => 'Llena la pantalla sin bordes negros',
+    ModoRelacionAspecto.dieciseisNueve => 'Panorámico estándar 16:9',
+    ModoRelacionAspecto.cuatroTres => 'Relación clásica 4:3',
+    ModoRelacionAspecto.original => 'Escala nativa del archivo',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final descripcion = _descripcionPara(modo);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Semantics(
+        button: true,
+        selected: seleccionado,
+        label: '${modo.etiqueta}, $descripcion',
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(11),
+            onTap: alPresionar,
+            child: Ink(
+              decoration: BoxDecoration(
+                color: seleccionado
+                    ? ColoresApp.acentoPrimario.withValues(alpha: 0.18)
+                    : Colors.white.withValues(alpha: 0.04),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(
+                  color: seleccionado
+                      ? ColoresApp.acentoPrimario.withValues(alpha: 0.65)
+                      : Colors.white.withValues(alpha: 0.08),
+                  width: seleccionado ? 1.1 : 0.8,
+                ),
               ),
-              const SizedBox(height: 16),
-              ...ModoRelacionAspecto.values.map((modo) {
-                final esSeleccionado = modo == aspectoActual;
-                return Container(
-                  margin: const EdgeInsets.symmetric(vertical: 3),
-                  decoration: BoxDecoration(
-                    color: esSeleccionado
-                        ? ColoresApp.acentoPrimario.withValues(alpha: 0.15)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(10),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 46),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 9,
                   ),
-                  child: ListTile(
-                    dense: true,
-                    leading: Icon(
-                      esSeleccionado
-                          ? Icons.radio_button_checked_rounded
-                          : Icons.radio_button_off_rounded,
-                      color: esSeleccionado
-                          ? ColoresApp.acentoPrimario
-                          : ColoresApp.textoSecundario,
-                      size: 20,
-                    ),
-                    title: Text(
-                      modo.etiqueta,
-                      style: TextStyle(
-                        color: esSeleccionado
-                            ? Colors.white
-                            : ColoresApp.textoPrincipal,
-                        fontWeight: esSeleccionado
-                            ? FontWeight.bold
-                            : FontWeight.normal,
+                  child: Row(
+                    children: [
+                      Icon(
+                        _iconoPara(modo),
+                        size: 19,
+                        color: seleccionado
+                            ? ColoresApp.acentoPrimario
+                            : ColoresApp.textoSecundario,
                       ),
-                    ),
-                    onTap: () {
-                      alSeleccionarAspecto(modo);
-                      Navigator.of(context).pop();
-                    },
-                  ),
-                );
-              }),
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text(
-                    'Cerrar',
-                    style: TextStyle(color: ColoresApp.textoSecundario),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              modo.etiqueta,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: seleccionado
+                                    ? Colors.white
+                                    : ColoresApp.textoPrincipal,
+                                fontSize: 13,
+                                fontWeight: seleccionado
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(height: 1.5),
+                            Text(
+                              descripcion,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: ColoresApp.textoSecundario,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        seleccionado
+                            ? Icons.check_circle_rounded
+                            : Icons.radio_button_off_rounded,
+                        size: 18,
+                        color: seleccionado
+                            ? ColoresApp.acentoPrimario
+                            : Colors.white30,
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),

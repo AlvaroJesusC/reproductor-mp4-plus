@@ -55,6 +55,7 @@ class ControlesReproductor extends StatelessWidget {
   final ValueNotifier<List<CapituloVideo>>? capitulosNotifier;
   final VoidCallback? alMostrarModalCapitulos;
   final VoidCallback? alSiguienteCapitulo;
+  final VoidCallback? alAntesDeAbrirOpciones;
 
   const ControlesReproductor({
     super.key,
@@ -78,6 +79,7 @@ class ControlesReproductor extends StatelessWidget {
     this.capitulosNotifier,
     this.alMostrarModalCapitulos,
     this.alSiguienteCapitulo,
+    this.alAntesDeAbrirOpciones,
     required this.alAlternarPlayPause,
     this.alIniciarCambioProgreso,
     required this.alCambiarProgreso,
@@ -451,6 +453,7 @@ class ControlesReproductor extends StatelessWidget {
               constraints: const BoxConstraints(),
               tooltip: 'Más opciones',
               onPressed: () {
+                alAntesDeAbrirOpciones?.call();
                 final capitulos = capitulosNotifier?.value ?? const [];
                 final idxCap = CapituloVideo.indiceEnPosicion(
                   capitulos,

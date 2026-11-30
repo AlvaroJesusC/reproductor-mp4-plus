@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../modelos/modelo_orden_videos.dart';
@@ -70,6 +71,7 @@ class ServicioPreferencias {
     _instanciaPrefs = null;
     _ultimaEscrituraProgreso = null;
     criterioOrdenNotifier.value = CriterioOrdenVideos.nombreAsc;
+    opacidadPanelesNotifier.value = opacidadPanelesPorDefecto;
   }
 
   static Future<SharedPreferences> _obtenerInstancia() async {
@@ -515,5 +517,62 @@ class ServicioPreferencias {
       criterioOrdenNotifier.value = criterio;
     }
     return criterio;
+  }
+
+  // ===================== OPACIDAD DE PANELES DEL REPRODUCTOR =====================
+  static const String _prefClaveOpacidadPaneles =
+      'opacidad_paneles_reproductor_v1';
+
+  /// Límite mínimo de opacidad (15%) para mantener legibilidad básica sobre video.
+  static const double opacidadPanelesMin = 0.15;
+
+  /// Límite máximo de opacidad (95%) para alto contraste OLED.
+  static const double opacidadPanelesMax = 0.95;
+
+  /// Opacidad predeterminada (65%): buena legibilidad dejando ver el video detrás.
+  static const double opacidadPanelesPorDefecto = 0.65;
+
+  /// Color base Obsidian sin canal alfa para los paneles flotantes del reproductor.
+  static const Color colorBasePanelObsidian = Color(0xFF0A0E17);
+
+  /// Notificador reactivo de la opacidad del fondo de los paneles del reproductor.
+  static final ValueNotifier<double> opacidadPanelesNotifier =
+      ValueNotifier<double>(opacidadPanelesPorDefecto);
+
+  /// Normaliza cualquier valor al rango permitido `[opacidadPanelesMin, opacidadPanelesMax]`.
+  static double normalizarOpacidadPaneles(double opacidad) {
+    if (opacidad.isNaN || opacidad.isInfinite) {
+      return opacidadPanelesPorDefecto;
+    }
+    return opacidad.clamp(opacidadPanelesMin, opacidadPanelesMax).toDouble();
+  }
+
+  /// Devuelve el color de fondo Obsidian aplicando la opacidad calibrada actual.
+  static Color colorFondoPanelReproductor([double? opacidad]) {
+    final alfa = normalizarOpacidadPaneles(
+      opacidad ?? opacidadPanelesNotifier.value,
+    );
+    return colorBasePanelObsidian.withValues(alpha: alfa);
+  }
+
+  /// Guarda la opacidad calibrada de los paneles del reproductor y notifica en vivo.
+  static Future<void> guardarOpacidadPaneles(double opacidad) async {
+    final normalizada = normalizarOpacidadPaneles(opacidad);
+    opacidadPanelesNotifier.value = normalizada;
+    final prefs = await _obtenerInstancia();
+    await prefs.setDouble(_prefClaveOpacidadPaneles, normalizada);
+  }
+
+  /// Carga desde disco la opacidad calibrada de los paneles del reproductor.
+  static Future<double> obtenerOpacidadPaneles() async {
+    final prefs = await _obtenerInstancia();
+    final guardada = prefs.getDouble(_prefClaveOpacidadPaneles);
+    final valor = guardada != null
+        ? normalizarOpacidadPaneles(guardada)
+        : opacidadPanelesPorDefecto;
+    if ((opacidadPanelesNotifier.value - valor).abs() > 0.0001) {
+      opacidadPanelesNotifier.value = valor;
+    }
+    return valor;
   }
 }

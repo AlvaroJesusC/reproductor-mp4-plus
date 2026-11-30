@@ -11,6 +11,7 @@ import '../../servicios/servicio_duracion_video.dart';
 import '../../servicios/servicio_miniaturas_video.dart';
 import '../../servicios/servicio_preferencias.dart';
 import '../modal_orden_videos.dart';
+import 'panel_acoplado_reproductor.dart';
 
 /// Panel lateral izquierdo cinemático que muestra la lista de reproducción con
 /// miniaturas 16:9, duración, progreso en tiempo real y animación fluida de
@@ -147,6 +148,7 @@ class _HojaPlaylistReproductorState extends State<HojaPlaylistReproductor> {
       context,
       criterioActual: _criterioOrden,
       usarNavegadorRaiz: true,
+      ladoHorizontal: LadoAnclajeHorizontal.izquierdo,
     );
     if (seleccionado == null || !mounted) return;
 
@@ -229,27 +231,35 @@ class _HojaPlaylistReproductorState extends State<HojaPlaylistReproductor> {
             Navigator.of(context).pop();
           }
         },
-        child: Container(
-          width: anchoPanel,
-          height: double.infinity,
-          decoration: BoxDecoration(
-            // Misma translucidez cinemática que el panel derecho de ajustes
-            color: ColoresApp.fondoModalTranslucido,
-            borderRadius: const BorderRadius.horizontal(
-              right: Radius.circular(18),
-            ),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.15),
-              width: 1.0,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.28),
-                blurRadius: 16,
-                offset: const Offset(4, 0),
+        child: ValueListenableBuilder<double>(
+          valueListenable: ServicioPreferencias.opacidadPanelesNotifier,
+          builder: (context, opacidad, child) {
+            return Container(
+              width: anchoPanel,
+              height: double.infinity,
+              decoration: BoxDecoration(
+                // Opacidad calibrada por el usuario desde el menú principal
+                color: ServicioPreferencias.colorFondoPanelReproductor(
+                  opacidad,
+                ),
+                borderRadius: const BorderRadius.horizontal(
+                  right: Radius.circular(18),
+                ),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.15),
+                  width: 1.0,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.28),
+                    blurRadius: 16,
+                    offset: const Offset(4, 0),
+                  ),
+                ],
               ),
-            ],
-          ),
+              child: child,
+            );
+          },
           child: SafeArea(
             right: false,
             child: Column(

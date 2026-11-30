@@ -1,125 +1,113 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 import '../constantes/colores_app.dart';
 import '../modelos/modelo_orden_videos.dart';
+import 'reproductor/panel_acoplado_reproductor.dart';
 
-/// Hoja modal reutilizable con estética cinemática oscura para elegir el criterio
-/// de ordenación predeterminado de los videos.
+/// Panel adaptativo reutilizable con estética cinemática oscura para elegir el
+/// criterio de ordenación predeterminado de los videos.
+///
+/// - En horizontal: se acopla al lateral (izquierdo desde la playlist o derecho por defecto).
+/// - En vertical: se acopla como hoja compacta inferior.
 final class ModalOrdenVideos extends StatelessWidget {
   final CriterioOrdenVideos criterioActual;
   final String titulo;
   final String subtitulo;
+  final LadoAnclajeHorizontal ladoHorizontal;
+  final bool usarOpacidadConfigurable;
 
   const ModalOrdenVideos({
     super.key,
     required this.criterioActual,
     this.titulo = 'Ordenar videos',
     this.subtitulo = 'Se aplicará por defecto en tus listas y reproducción',
+    this.ladoHorizontal = LadoAnclajeHorizontal.derecho,
+    this.usarOpacidadConfigurable = false,
   });
 
-  /// Muestra la hoja modal y devuelve el [CriterioOrdenVideos] seleccionado,
-  /// o `null` si el usuario la cerró sin elegir.
+  /// Muestra el panel de ordenación y devuelve el [CriterioOrdenVideos] seleccionado,
+  /// o `null` si el usuario lo cerró sin elegir.
   static Future<CriterioOrdenVideos?> mostrar(
     BuildContext context, {
     required CriterioOrdenVideos criterioActual,
     String titulo = 'Ordenar videos',
     String subtitulo = 'Se aplicará por defecto en tus listas y reproducción',
     bool usarNavegadorRaiz = false,
+    LadoAnclajeHorizontal ladoHorizontal = LadoAnclajeHorizontal.derecho,
   }) {
-    return showModalBottomSheet<CriterioOrdenVideos>(
-      context: context,
-      useRootNavigator: usarNavegadorRaiz,
-      isScrollControlled: true,
-      backgroundColor: ColoresApp.fondoSecundario,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        side: BorderSide(color: ColoresApp.bordeSutil, width: 1),
-      ),
+    return PanelAcopladoReproductor.mostrar<CriterioOrdenVideos>(
+      context,
+      barrierLabel: 'Cerrar ordenación de videos',
+      barrierColor: Colors.black.withValues(alpha: 0.24),
+      ladoHorizontal: ladoHorizontal,
+      usarNavegadorRaiz: usarNavegadorRaiz,
       builder: (ctx) => ModalOrdenVideos(
         criterioActual: criterioActual,
         titulo: titulo,
         subtitulo: subtitulo,
+        ladoHorizontal: ladoHorizontal,
+        usarOpacidadConfigurable: usarNavegadorRaiz,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final alturaMaxima = MediaQuery.sizeOf(context).height * 0.82;
+    final esHorizontal = PanelAcopladoReproductor.esHorizontal(context);
 
-    return SafeArea(
-      top: false,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: alturaMaxima),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Center(
-                child: SizedBox(
-                  width: 38,
-                  height: 4,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: ColoresApp.bordeSutil,
-                      borderRadius: BorderRadius.all(Radius.circular(2)),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(7),
-                    decoration: BoxDecoration(
-                      color: ColoresApp.acentoPrimario.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: const Icon(
-                      Icons.sort_rounded,
-                      color: ColoresApp.acentoPrimario,
-                      size: 19,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          titulo,
-                          style: const TextStyle(
-                            color: ColoresApp.textoPrincipal,
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 0.1,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitulo,
-                          style: const TextStyle(
-                            color: ColoresApp.textoSecundario,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              for (final criterio in CriterioOrdenVideos.values)
-                _OpcionCriterioOrden(
-                  criterio: criterio,
-                  seleccionado: criterio == criterioActual,
-                  alSeleccionar: () => Navigator.of(context).pop(criterio),
-                ),
-            ],
+    return PanelAcopladoReproductor(
+      ladoHorizontal: ladoHorizontal,
+      factorAnchoHorizontal: 0.38,
+      minAnchoHorizontal: 272.0,
+      maxAnchoHorizontal: 340.0,
+      factorAltoVertical: 0.68,
+      minAltoVertical: 280.0,
+      maxAltoVertical: 500.0,
+      colorFondo: usarOpacidadConfigurable ? null : ColoresApp.fondoSecundario,
+      child: Column(
+        mainAxisSize: esHorizontal ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          EncabezadoPanelAcoplado(
+            icono: Icons.sort_rounded,
+            titulo: titulo,
+            subtitulo: subtitulo,
           ),
-        ),
+          Divider(
+            height: 1,
+            thickness: 0.8,
+            color: Colors.white.withValues(alpha: 0.10),
+          ),
+          if (esHorizontal)
+            Expanded(child: _construirListaCriterios(context))
+          else
+            Flexible(child: _construirListaCriterios(context)),
+        ],
+      ),
+    );
+  }
+
+  Widget _construirListaCriterios(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final criterio in CriterioOrdenVideos.values)
+            _OpcionCriterioOrden(
+              criterio: criterio,
+              seleccionado: criterio == criterioActual,
+              alSeleccionar: () {
+                unawaited(HapticFeedback.selectionClick());
+                Navigator.of(context).pop(criterio);
+              },
+            ),
+        ],
       ),
     );
   }
@@ -139,23 +127,23 @@ final class _OpcionCriterioOrden extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 2.5),
       child: Material(
         color: seleccionado
-            ? ColoresApp.acentoPrimario.withValues(alpha: 0.12)
+            ? ColoresApp.acentoPrimario.withValues(alpha: 0.14)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(11),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(11),
           onTap: alSeleccionar,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(11),
               border: Border.all(
                 color: seleccionado
-                    ? ColoresApp.acentoPrimario.withValues(alpha: 0.45)
-                    : Colors.transparent,
+                    ? ColoresApp.acentoPrimario.withValues(alpha: 0.50)
+                    : Colors.white.withValues(alpha: 0.06),
                 width: 1,
               ),
             ),
@@ -168,7 +156,7 @@ final class _OpcionCriterioOrden extends StatelessWidget {
                       ? ColoresApp.acentoPrimario
                       : ColoresApp.textoSecundario,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 11),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -179,7 +167,7 @@ final class _OpcionCriterioOrden extends StatelessWidget {
                           color: seleccionado
                               ? ColoresApp.acentoPrimario
                               : ColoresApp.textoPrincipal,
-                          fontSize: 14,
+                          fontSize: 13.5,
                           fontWeight: seleccionado
                               ? FontWeight.bold
                               : FontWeight.w500,
@@ -200,7 +188,7 @@ final class _OpcionCriterioOrden extends StatelessWidget {
                   const Icon(
                     Icons.check_rounded,
                     color: ColoresApp.acentoPrimario,
-                    size: 20,
+                    size: 19,
                   ),
               ],
             ),

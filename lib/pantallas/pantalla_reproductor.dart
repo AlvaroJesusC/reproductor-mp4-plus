@@ -292,6 +292,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         });
       }
     });
+    unawaited(ServicioPreferencias.obtenerOpacidadPaneles());
 
     // Escuchar cambios de estado en PiP nativo de Android para ocultar controles o restaurarlos
     _subscripcionPipNativo = ServicioPipNativo.streamEstadoPip.listen((status) {
@@ -1822,12 +1823,9 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     } catch (_) {}
   }
 
-  /// Muestra el panel adaptativo de pistas de audio y subtítulos ocultando el
-  /// HUD central mientras está abierto para evitar superposición visual.
-  void _mostrarModalPistas() {
-    if (!_estaInicializado || _estaSaliendo) return;
-    unawaited(_cargarPistasDesdeMotor());
-
+  /// Oculta el HUD central de controles antes de desplegar un panel acoplado
+  /// para evitar superposición visual sobre el video.
+  void _ocultarControlesParaPanel() {
     _temporizadorOcultarControles?.cancel();
     if (_mostrarControles) {
       setState(() {
@@ -1835,6 +1833,14 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       });
       _sincronizarModoBarrasSistema();
     }
+  }
+
+  /// Muestra el panel adaptativo de pistas de audio y subtítulos ocultando el
+  /// HUD central mientras está abierto para evitar superposición visual.
+  void _mostrarModalPistas() {
+    if (!_estaInicializado || _estaSaliendo) return;
+    unawaited(_cargarPistasDesdeMotor());
+    _ocultarControlesParaPanel();
 
     unawaited(
       ModalPistasAudioSubtitulos.mostrar(
@@ -1956,19 +1962,22 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     } catch (_) {}
   }
 
-  /// Abre la ventana modal "Ir al capítulo..." con todos los episodios del video.
+  /// Abre el panel acoplado "Ir al capítulo..." con todos los episodios del video.
   void _mostrarModalCapitulos() {
     if (!_estaInicializado || _estaSaliendo) return;
+    _ocultarControlesParaPanel();
     final capitulos = _capitulosNotifier.value;
     final indiceActual = CapituloVideo.indiceEnPosicion(
       capitulos,
       _reproductor.state.position.inMilliseconds,
     );
-    ModalCapitulos.mostrar(
-      context,
-      capitulos: capitulos,
-      indiceActual: indiceActual,
-      alSeleccionarCapitulo: _irACapitulo,
+    unawaited(
+      ModalCapitulos.mostrar(
+        context,
+        capitulos: capitulos,
+        indiceActual: indiceActual,
+        alSeleccionarCapitulo: _irACapitulo,
+      ),
     );
   }
 
@@ -2162,13 +2171,13 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     }
   }
 
-  /// Muestra el modal de temporizador de apagado.
+  /// Muestra el panel acoplado de temporizador de apagado.
   void _mostrarModalTemporizador() {
     if (_estaSaliendo) return;
-    showDialog(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.25),
-      builder: (_) => ModalTemporizadorApagado(
+    _ocultarControlesParaPanel();
+    unawaited(
+      ModalTemporizadorApagado.mostrar(
+        context,
         segundosRestantes: _segundosRestantesApagado,
         apagarAlTerminarVideo: _apagarAlTerminarVideo,
         alSeleccionarMinutos: (minutos) {
@@ -2251,13 +2260,13 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     });
   }
 
-  /// Muestra el modal de sincronización fina de audio y subtítulos con fondo translúcido sin tapar el video.
+  /// Muestra el panel acoplado de sincronización fina de audio y subtítulos sin tapar el video.
   void _mostrarModalSincronizacion() {
     if (!_estaInicializado || _estaSaliendo) return;
-    showDialog(
-      context: context,
-      barrierColor: Colors.transparent,
-      builder: (_) => ModalSincronizacionPistas(
+    _ocultarControlesParaPanel();
+    unawaited(
+      ModalSincronizacionPistas.mostrar(
+        context,
         desfaseSubtitulosSegundos: _desfaseSubtitulosSegundos,
         desfaseAudioSegundos: _desfaseAudioSegundos,
         alCambiarDesfaseSubtitulos: _cambiarDesfaseSubtitulos,
@@ -2493,6 +2502,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
 
   void _mostrarHojaPlaylist() {
     if (_estaSaliendo) return;
+    _ocultarControlesParaPanel();
     if (_estaInicializado && _indiceActual >= 0 && _indiceActual < _playlist.length) {
       final posMs = _reproductor.state.position.inMilliseconds;
       final durMs = _reproductor.state.duration.inMilliseconds;
@@ -2691,12 +2701,15 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       alto = temp;
     }
 
-    DialogoInformacionVideo.mostrar(
-      context,
-      _videoActual,
-      ancho: ancho,
-      alto: alto,
-      fps: fps,
+    _ocultarControlesParaPanel();
+    unawaited(
+      DialogoInformacionVideo.mostrar(
+        context,
+        _videoActual,
+        ancho: ancho,
+        alto: alto,
+        fps: fps,
+      ),
     );
   }
 
@@ -3441,19 +3454,23 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                         capitulosNotifier: _capitulosNotifier,
                         alMostrarModalCapitulos: _mostrarModalCapitulos,
                         alSiguienteCapitulo: _irASiguienteCapitulo,
+                        alAntesDeAbrirOpciones: _ocultarControlesParaPanel,
                         alAlternarBloqueo: _alternarBloqueo,
                         alMostrarModalVelocidad: () {
-                          ModalVelocidad.mostrar(
-                            context,
-                            velocidadActual: _velocidadActual,
-                            alSeleccionarVelocidad: _cambiarVelocidad,
+                          _ocultarControlesParaPanel();
+                          unawaited(
+                            ModalVelocidad.mostrar(
+                              context,
+                              velocidadActual: _velocidadActual,
+                              alSeleccionarVelocidad: _cambiarVelocidad,
+                            ),
                           );
                         },
                         alMostrarModalAspecto: () {
-                          showDialog(
-                            context: context,
-                            barrierColor: Colors.black.withValues(alpha: 0.25),
-                            builder: (_) => ModalAspecto(
+                          _ocultarControlesParaPanel();
+                          unawaited(
+                            ModalAspecto.mostrar(
+                              context,
                               aspectoActual: _aspectoActual,
                               alSeleccionarAspecto: _cambiarAspecto,
                             ),

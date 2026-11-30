@@ -1,11 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../constantes/colores_app.dart';
 
-/// Modal compacto y optimizado para ajustar la sincronización (delay/desfase) de audio y subtítulos en tiempo real.
+import '../../constantes/colores_app.dart';
+import 'panel_acoplado_reproductor.dart';
+
+/// Panel adaptativo y compacto para ajustar la sincronización (desfase) de audio y
+/// subtítulos en tiempo real sin obstruir el centro ni la zona de subtítulos.
 ///
-/// Diseñado con formato acoplado y mínima superficie para permitir visualizar el video
-/// y leer subtítulos mientras se calibra la pista en horizontal y vertical sin obstruir la pantalla.
+/// - En horizontal: se acopla al lateral derecho (`264–312 px`) con barrera
+///   transparente para leer los subtítulos en la parte inferior central mientras se calibran.
+/// - En vertical: se despliega como hoja compacta inferior bajo el video.
 class ModalSincronizacionPistas extends StatefulWidget {
   final double desfaseSubtitulosSegundos;
   final double desfaseAudioSegundos;
@@ -19,6 +25,28 @@ class ModalSincronizacionPistas extends StatefulWidget {
     required this.alCambiarDesfaseSubtitulos,
     required this.alCambiarDesfaseAudio,
   });
+
+  /// Muestra el panel de sincronización acoplado al lateral derecho o abajo.
+  static Future<void> mostrar(
+    BuildContext context, {
+    required double desfaseSubtitulosSegundos,
+    required double desfaseAudioSegundos,
+    required ValueChanged<double> alCambiarDesfaseSubtitulos,
+    required ValueChanged<double> alCambiarDesfaseAudio,
+  }) {
+    return PanelAcopladoReproductor.mostrar<void>(
+      context,
+      barrierLabel: 'Cerrar sincronización de pistas',
+      // Barrera transparente para verificar video y subtítulos en vivo
+      barrierColor: Colors.transparent,
+      builder: (_) => ModalSincronizacionPistas(
+        desfaseSubtitulosSegundos: desfaseSubtitulosSegundos,
+        desfaseAudioSegundos: desfaseAudioSegundos,
+        alCambiarDesfaseSubtitulos: alCambiarDesfaseSubtitulos,
+        alCambiarDesfaseAudio: alCambiarDesfaseAudio,
+      ),
+    );
+  }
 
   @override
   State<ModalSincronizacionPistas> createState() =>
@@ -37,7 +65,7 @@ class _ModalSincronizacionPistasState extends State<ModalSincronizacionPistas> {
   }
 
   void _ajustarSubtitulos(double delta) {
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     setState(() {
       final nuevo = ((_desfaseSubtitulos + delta) * 10).round() / 10.0;
       _desfaseSubtitulos = nuevo.clamp(-10.0, 10.0);
@@ -47,7 +75,7 @@ class _ModalSincronizacionPistasState extends State<ModalSincronizacionPistas> {
   }
 
   void _ajustarAudio(double delta) {
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     setState(() {
       final nuevo = ((_desfaseAudio + delta) * 10).round() / 10.0;
       _desfaseAudio = nuevo.clamp(-5.0, 5.0);
@@ -60,7 +88,7 @@ class _ModalSincronizacionPistasState extends State<ModalSincronizacionPistas> {
       _desfaseSubtitulos.abs() > 0.05 || _desfaseAudio.abs() > 0.05;
 
   void _restablecerTodo() {
-    HapticFeedback.mediumImpact();
+    unawaited(HapticFeedback.mediumImpact());
     setState(() {
       _desfaseSubtitulos = 0.0;
       _desfaseAudio = 0.0;
@@ -71,163 +99,125 @@ class _ModalSincronizacionPistasState extends State<ModalSincronizacionPistas> {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Center(
-        child: Container(
-          width: 380,
-          constraints: const BoxConstraints(maxWidth: 400),
-          decoration: BoxDecoration(
-            // Fondo translúcido (40% de opacidad) que permite ver el video y los subtítulos por debajo
-            color: ColoresApp.fondoModalTranslucido,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.16),
-              width: 1.0,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.25),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Cabecera compacta con título, reinicio global y botón cerrar
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(5),
-                      decoration: BoxDecoration(
-                        color: ColoresApp.acentoPrimario.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(7),
-                      ),
-                      child: const Icon(
-                        Icons.sync_rounded,
-                        color: ColoresApp.acentoPrimario,
-                        size: 16,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'Sincronización de Pistas',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: ColoresApp.textoPrincipal,
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.1,
-                        ),
-                      ),
-                    ),
-                    if (_hayDesfaseGlobal) ...[
-                      InkWell(
-                        onTap: _restablecerTodo,
-                        borderRadius: BorderRadius.circular(6),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 3,
+    final esHorizontal = PanelAcopladoReproductor.esHorizontal(context);
+
+    return PanelAcopladoReproductor(
+      factorAnchoHorizontal: 0.36,
+      minAnchoHorizontal: 264.0,
+      maxAnchoHorizontal: 312.0,
+      factorAltoVertical: 0.54,
+      minAltoVertical: 220.0,
+      maxAltoVertical: 380.0,
+      child: Column(
+        mainAxisSize: esHorizontal ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          EncabezadoPanelAcoplado(
+            icono: Icons.sync_rounded,
+            titulo: 'Sincronización de Pistas',
+            accionExtra: _hayDesfaseGlobal
+                ? InkWell(
+                    onTap: _restablecerTodo,
+                    borderRadius: BorderRadius.circular(7),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.refresh_rounded,
+                            size: 13,
+                            color: ColoresApp.acentoAmbar,
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.refresh_rounded,
-                                size: 12,
-                                color: ColoresApp.acentoAmbar,
-                              ),
-                              SizedBox(width: 3),
-                              Text(
-                                'Restablecer',
-                                style: TextStyle(
-                                  color: ColoresApp.acentoAmbar,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
+                          SizedBox(width: 3),
+                          Text(
+                            'Restablecer',
+                            style: TextStyle(
+                              color: ColoresApp.acentoAmbar,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
+                        ],
                       ),
-                      const SizedBox(width: 4),
-                    ],
-                    IconButton(
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        size: 18,
-                        color: Colors.white70,
-                      ),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 28,
-                        minHeight: 28,
-                      ),
-                      splashRadius: 16,
-                      tooltip: 'Cerrar',
-                      onPressed: () => Navigator.of(context).pop(),
                     ),
-                  ],
-                ),
-
-                const SizedBox(height: 8),
-
-                // 1. SECCIÓN RETARDO DE SUBTÍTULOS
-                _construirTarjetaPista(
-                  icono: Icons.subtitles_rounded,
-                  titulo: 'Subtítulos',
-                  valorSegundos: _desfaseSubtitulos,
-                  alAjustar: _ajustarSubtitulos,
-                  alReiniciar: () => _ajustarSubtitulos(-_desfaseSubtitulos),
-                ),
-
-                const SizedBox(height: 7),
-
-                // 2. SECCIÓN RETARDO DE AUDIO
-                _construirTarjetaPista(
-                  icono: Icons.audiotrack_rounded,
-                  titulo: 'Audio',
-                  valorSegundos: _desfaseAudio,
-                  alAjustar: _ajustarAudio,
-                  alReiniciar: () => _ajustarAudio(-_desfaseAudio),
-                ),
-              ],
-            ),
+                  )
+                : null,
           ),
-        ),
+          Divider(
+            height: 1,
+            thickness: 0.8,
+            color: Colors.white.withValues(alpha: 0.10),
+          ),
+          if (esHorizontal)
+            Expanded(child: _construirCuerpo())
+          else
+            Flexible(child: _construirCuerpo()),
+        ],
       ),
     );
   }
 
-  Widget _construirTarjetaPista({
-    required IconData icono,
-    required String titulo,
-    required double valorSegundos,
-    required ValueChanged<double> alAjustar,
-    required VoidCallback alReiniciar,
-  }) {
+  Widget _construirCuerpo() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _TarjetaControlDesfase(
+            icono: Icons.subtitles_rounded,
+            titulo: 'Subtítulos',
+            valorSegundos: _desfaseSubtitulos,
+            alAjustar: _ajustarSubtitulos,
+            alReiniciar: () => _ajustarSubtitulos(-_desfaseSubtitulos),
+          ),
+          const SizedBox(height: 10),
+          _TarjetaControlDesfase(
+            icono: Icons.audiotrack_rounded,
+            titulo: 'Audio',
+            valorSegundos: _desfaseAudio,
+            alAjustar: _ajustarAudio,
+            alReiniciar: () => _ajustarAudio(-_desfaseAudio),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TarjetaControlDesfase extends StatelessWidget {
+  final IconData icono;
+  final String titulo;
+  final double valorSegundos;
+  final ValueChanged<double> alAjustar;
+  final VoidCallback alReiniciar;
+
+  const _TarjetaControlDesfase({
+    required this.icono,
+    required this.titulo,
+    required this.valorSegundos,
+    required this.alAjustar,
+    required this.alReiniciar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final estaDesfasado = valorSegundos.abs() > 0.05;
     final valorStr = !estaDesfasado
         ? '0.0s'
         : '${valorSegundos > 0 ? "+" : ""}${valorSegundos.toStringAsFixed(1)}s';
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+      padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(11),
         border: Border.all(
           color: estaDesfasado
-              ? ColoresApp.acentoAmbar.withValues(alpha: 0.28)
+              ? ColoresApp.acentoAmbar.withValues(alpha: 0.35)
               : Colors.white.withValues(alpha: 0.08),
           width: 1.0,
         ),
@@ -235,12 +225,11 @@ class _ModalSincronizacionPistasState extends State<ModalSincronizacionPistas> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Fila superior: Título e Icono a la izquierda | Botón restablecer y Pastilla a la derecha
           Row(
             children: [
               Icon(icono, size: 15, color: ColoresApp.textoSecundario),
               const SizedBox(width: 6),
-              Flexible(
+              Expanded(
                 child: Text(
                   titulo,
                   maxLines: 1,
@@ -252,16 +241,15 @@ class _ModalSincronizacionPistasState extends State<ModalSincronizacionPistas> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
               if (estaDesfasado) ...[
                 InkWell(
                   onTap: () {
-                    HapticFeedback.lightImpact();
+                    unawaited(HapticFeedback.lightImpact());
                     alReiniciar();
                   },
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(5),
                   child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    padding: EdgeInsets.symmetric(horizontal: 5, vertical: 3),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -285,7 +273,6 @@ class _ModalSincronizacionPistasState extends State<ModalSincronizacionPistas> {
                 ),
                 const SizedBox(width: 4),
               ],
-              // Pastilla indicadora del desfase
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
@@ -295,8 +282,8 @@ class _ModalSincronizacionPistasState extends State<ModalSincronizacionPistas> {
                   borderRadius: BorderRadius.circular(5),
                   border: Border.all(
                     color: estaDesfasado
-                        ? ColoresApp.acentoAmbar.withValues(alpha: 0.35)
-                        : ColoresApp.acentoVerde.withValues(alpha: 0.30),
+                        ? ColoresApp.acentoAmbar.withValues(alpha: 0.38)
+                        : ColoresApp.acentoVerde.withValues(alpha: 0.32),
                     width: 0.8,
                   ),
                 ),
@@ -319,6 +306,7 @@ class _ModalSincronizacionPistasState extends State<ModalSincronizacionPistas> {
                             : ColoresApp.acentoVerde,
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -326,52 +314,77 @@ class _ModalSincronizacionPistasState extends State<ModalSincronizacionPistas> {
               ),
             ],
           ),
-
-          const SizedBox(height: 7),
-
-          // Fila inferior: Botonera segmentada y acoplada a todo el ancho
+          const SizedBox(height: 9),
           Row(
             children: [
-              _botonPaso('-0.5s', () => alAjustar(-0.5)),
+              _BotonPasoDesfase(
+                etiqueta: '-0.5s',
+                alPresionar: () => alAjustar(-0.5),
+              ),
               const SizedBox(width: 4),
-              _botonPaso('-0.1s', () => alAjustar(-0.1)),
+              _BotonPasoDesfase(
+                etiqueta: '-0.1s',
+                alPresionar: () => alAjustar(-0.1),
+              ),
               const SizedBox(width: 6),
-              _botonPaso('+0.1s', () => alAjustar(0.1)),
+              _BotonPasoDesfase(
+                etiqueta: '+0.1s',
+                alPresionar: () => alAjustar(0.1),
+              ),
               const SizedBox(width: 4),
-              _botonPaso('+0.5s', () => alAjustar(0.5)),
+              _BotonPasoDesfase(
+                etiqueta: '+0.5s',
+                alPresionar: () => alAjustar(0.5),
+              ),
             ],
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _botonPaso(String etiqueta, VoidCallback onPressed) {
+class _BotonPasoDesfase extends StatelessWidget {
+  final String etiqueta;
+  final VoidCallback alPresionar;
+
+  const _BotonPasoDesfase({required this.etiqueta, required this.alPresionar});
+
+  @override
+  Widget build(BuildContext context) {
     final esPositivo = etiqueta.startsWith('+');
     return Expanded(
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(6),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 6),
+          onTap: alPresionar,
+          borderRadius: BorderRadius.circular(7),
+          child: Ink(
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.07),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(7),
               border: Border.all(
                 color: Colors.white.withValues(alpha: 0.12),
                 width: 0.8,
               ),
             ),
-            child: Center(
-              child: Text(
-                etiqueta,
-                style: TextStyle(
-                  color: esPositivo ? Colors.white : ColoresApp.textoPrincipal,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 38),
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Text(
+                    etiqueta,
+                    style: TextStyle(
+                      color: esPositivo
+                          ? Colors.white
+                          : ColoresApp.textoPrincipal,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.1,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
                 ),
               ),
             ),

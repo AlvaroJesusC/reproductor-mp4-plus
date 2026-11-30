@@ -62,7 +62,11 @@ Future<void> _manejarOpcionMenuVideo({
       }
     }
     if (context.mounted) {
-      await DialogoInformacionVideo.mostrar(context, video);
+      await DialogoInformacionVideo.mostrar(
+        context,
+        video,
+        usarOpacidadConfigurable: false,
+      );
     }
     return;
   }

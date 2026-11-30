@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_pista_media.dart';
+import '../../servicios/servicio_preferencias.dart';
 
 /// Panel adaptativo y reactivo para seleccionar pistas de audio y subtítulos.
 ///
@@ -118,8 +119,6 @@ class ModalPistasAudioSubtitulos extends StatefulWidget {
 
 class _ModalPistasAudioSubtitulosState
     extends State<ModalPistasAudioSubtitulos> {
-  static const Color _fondoPanelObsidian = Color(0xEB0A0E17);
-
   late int _indicePestana;
   bool _recargandoManual = false;
 
@@ -193,27 +192,37 @@ class _ModalPistasAudioSubtitulosState
                 }
               }
             : null,
-        child: Container(
-          width: anchoPanel,
-          height: esHorizontal ? double.infinity : null,
-          constraints: esHorizontal
-              ? null
-              : BoxConstraints(maxHeight: altoMaximoVertical),
-          decoration: BoxDecoration(
-            color: _fondoPanelObsidian,
-            borderRadius: borde,
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.14),
-              width: 1.0,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.45),
-                blurRadius: 20,
-                offset: esHorizontal ? const Offset(-6, 0) : const Offset(0, -6),
+        child: ValueListenableBuilder<double>(
+          valueListenable: ServicioPreferencias.opacidadPanelesNotifier,
+          builder: (context, opacidad, child) {
+            return Container(
+              width: anchoPanel,
+              height: esHorizontal ? double.infinity : null,
+              constraints: esHorizontal
+                  ? null
+                  : BoxConstraints(maxHeight: altoMaximoVertical),
+              decoration: BoxDecoration(
+                color: ServicioPreferencias.colorFondoPanelReproductor(
+                  opacidad,
+                ),
+                borderRadius: borde,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  width: 1.0,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    blurRadius: 20,
+                    offset: esHorizontal
+                        ? const Offset(-6, 0)
+                        : const Offset(0, -6),
+                  ),
+                ],
               ),
-            ],
-          ),
+              child: child,
+            );
+          },
           child: SafeArea(
             left: !esHorizontal,
             top: esHorizontal,

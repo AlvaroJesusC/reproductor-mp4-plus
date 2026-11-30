@@ -10,6 +10,7 @@ import '../servicios/servicio_permisos.dart';
 import '../servicios/servicio_preferencias.dart';
 import '../servicios/servicio_actualizador.dart';
 import '../widgets/dialogo_actualizacion.dart';
+import '../widgets/modal_opacidad_paneles.dart';
 import '../widgets/modal_orden_videos.dart';
 import '../modulos/pip/envoltorio_pip_scaffold.dart';
 import '../modulos/pip/gestor_pip_global.dart';
@@ -89,8 +90,9 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
   }
 
   Future<void> _verificarPermisosYRecargar() async {
-    // 0. Restaurar el orden predeterminado antes de pintar las listas en caché
+    // 0. Restaurar el orden predeterminado y la opacidad de paneles antes de pintar
     final criterioOrden = await ServicioPreferencias.obtenerCriterioOrdenVideos();
+    unawaited(ServicioPreferencias.obtenerOpacidadPaneles());
 
     // 1. Cargar caché instantáneo (< 50ms) para que la pantalla NUNCA se quede en blanco
     final videosEnCache = await ServicioPreferencias.obtenerCacheBiblioteca();
@@ -266,6 +268,13 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
 
     // Salir limpiamente si presionó 2 veces
     SystemNavigator.pop();
+  }
+
+  /// Abre la ventana emergente para calibrar la opacidad del fondo de los paneles del reproductor.
+  Future<void> _calibrarOpacidadPaneles() async {
+    await ServicioPreferencias.obtenerOpacidadPaneles();
+    if (!mounted) return;
+    await ModalOpacidadPaneles.mostrar(context);
   }
 
   /// Permite establecer el filtro de ordenación predeterminado desde el menú superior.
@@ -530,6 +539,8 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                 onSelected: (valor) {
                   if (valor == 'orden_predeterminado') {
                     _elegirOrdenPredeterminado();
+                  } else if (valor == 'opacidad_paneles') {
+                    _calibrarOpacidadPaneles();
                   } else if (valor == 'actualizar_app') {
                     _buscarActualizacionesManual();
                   }
@@ -547,6 +558,26 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                         SizedBox(width: 10),
                         Text(
                           'Orden predeterminado',
+                          style: TextStyle(
+                            color: ColoresApp.textoPrincipal,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'opacidad_paneles',
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.opacity_rounded,
+                          color: ColoresApp.acentoPrimario,
+                          size: 20,
+                        ),
+                        SizedBox(width: 10),
+                        Text(
+                          'Opacidad de paneles',
                           style: TextStyle(
                             color: ColoresApp.textoPrincipal,
                             fontSize: 14,
