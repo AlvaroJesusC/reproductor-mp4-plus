@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../constantes/colores_app.dart';
@@ -27,10 +28,17 @@ class PestanaCarpetas extends StatefulWidget {
   State<PestanaCarpetas> createState() => PestanaCarpetasState();
 }
 
-class PestanaCarpetasState extends State<PestanaCarpetas> {
+class PestanaCarpetasState extends State<PestanaCarpetas>
+    with AutomaticKeepAliveClientMixin {
   String? _rutaRaizPersonalizada;
   String? _rutaActualExploracion;
   final List<String> _pilaNavegacionRutas = [];
+
+  // Caché instantánea en memoria por ruta y memoria de scroll por nivel
+  final Map<String, ResultadoExploracionDirectorio> _cacheDirectorios = {};
+  final Map<String, double> _offsetsScrollPorRuta = {};
+  int _idNavegacion = 0;
+  int _direccionTransicion = 1; // 1 = profundizar, -1 = retroceder
 
   ResultadoExploracionDirectorio? _resultadoActual;
   bool _estaCargandoDirectorio = false;
@@ -40,6 +48,38 @@ class PestanaCarpetasState extends State<PestanaCarpetas> {
       ServicioPreferencias.criterioOrdenNotifier.value;
 
   final ScrollController _scrollControllerMigas = ScrollController();
+  final Map<String, ScrollController> _scrollControllersPorRuta = {};
+  final ScrollController _scrollControllerTodas = ScrollController();
+
+  ScrollController _obtenerScrollControllerRuta(String ruta) {
+    return _scrollControllersPorRuta.putIfAbsent(
+      ruta,
+      () => ScrollController(
+        initialScrollOffset: _offsetsScrollPorRuta[ruta] ?? 0.0,
+      ),
+    );
+  }
+
+  @override
+  bool get wantKeepAlive => true;
+
+  /// Desplaza suavemente la lista de carpetas al inicio al tocar la pestaña activa.
+  void irAlInicio() {
+    final ScrollController? ctrl = _modoTodasLasCarpetas
+        ? _scrollControllerTodas
+        : (_rutaActualExploracion != null
+              ? _scrollControllersPorRuta[_rutaActualExploracion!]
+              : null);
+    if (ctrl != null && ctrl.hasClients && ctrl.offset > 0) {
+      unawaited(
+        ctrl.animateTo(
+          0,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
 
   @override
   void initState() {
@@ -56,6 +96,11 @@ class PestanaCarpetasState extends State<PestanaCarpetas> {
       _alCambiarCriterioGlobal,
     );
     _scrollControllerMigas.dispose();
+    for (final ctrl in _scrollControllersPorRuta.values) {
+      ctrl.dispose();
+    }
+    _scrollControllersPorRuta.clear();
+    _scrollControllerTodas.dispose();
     super.dispose();
   }
 
@@ -131,25 +176,135 @@ class PestanaCarpetasState extends State<PestanaCarpetas> {
     }
   }
 
-  /// Navega a un directorio específico y carga su contenido de forma asíncrona no bloqueante.
+  String _claveCacheRuta(String ruta) => '$ruta|$_mostrarCarpetasOcultas';
+
+  ResultadoExploracionDirectorio _ordenarResultado(
+    ResultadoExploracionDirectorio base,
+    CriterioOrdenVideos criterio,
+  ) {
+    final subcarpetasOrdenadas = List<ModeloCarpetaVideo>.from(
+      base.subcarpetas,
+    );
+    OrdenadorVideos.ordenarCarpetas(
+      subcarpetasOrdenadas,
+      descendente: criterio == CriterioOrdenVideos.nombreDesc,
+    );
+    final videosOrdenados = OrdenadorVideos.videosOrdenados(
+      base.videosDirectos,
+      criterio,
+    );
+    return ResultadoExploracionDirectorio(
+      rutaActual: base.rutaActual,
+      nombreActual: base.nombreActual,
+      rutaPadre: base.rutaPadre,
+      subcarpetas: subcarpetasOrdenadas,
+      videosDirectos: videosOrdenados,
+    );
+  }
+
+  bool _cambioContenidoDirectorio(
+    ResultadoExploracionDirectorio a,
+    ResultadoExploracionDirectorio b,
+  ) {
+    if (a.subcarpetas.length != b.subcarpetas.length ||
+        a.videosDirectos.length != b.videosDirectos.length) {
+      return true;
+    }
+    for (int i = 0; i < a.subcarpetas.length; i++) {
+      if (a.subcarpetas[i].ruta != b.subcarpetas[i].ruta ||
+          a.subcarpetas[i].cantidadVideos != b.subcarpetas[i].cantidadVideos) {
+        return true;
+      }
+    }
+    for (int i = 0; i < a.videosDirectos.length; i++) {
+      if (a.videosDirectos[i].ruta != b.videosDirectos[i].ruta ||
+          a.videosDirectos[i].posicionGuardadaMs !=
+              b.videosDirectos[i].posicionGuardadaMs ||
+          a.videosDirectos[i].estaCompletado !=
+              b.videosDirectos[i].estaCompletado) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _guardarScrollActual() {
+    final rutaActual = _rutaActualExploracion;
+    if (rutaActual == null) return;
+    final ctrl = _scrollControllersPorRuta[rutaActual];
+    if (ctrl != null && ctrl.hasClients && ctrl.positions.length == 1) {
+      _offsetsScrollPorRuta[rutaActual] = ctrl.offset;
+    }
+  }
+
+  void _restaurarScrollParaRuta(String ruta, {required bool restaurarOffset}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_scrollControllerMigas.hasClients) {
+        unawaited(
+          _scrollControllerMigas.animateTo(
+            _scrollControllerMigas.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      }
+      final ctrl = _scrollControllersPorRuta[ruta];
+      if (ctrl != null && ctrl.hasClients && ctrl.positions.length == 1) {
+        final objetivo = restaurarOffset
+            ? (_offsetsScrollPorRuta[ruta] ?? 0.0)
+            : 0.0;
+        final maximo = ctrl.position.maxScrollExtent;
+        ctrl.jumpTo(objetivo.clamp(0.0, maximo));
+      }
+    });
+  }
+
+  /// Navega a un directorio específico mostrando resultados instantáneos desde caché
+  /// (cero spinner al retroceder o revisitar) y revalidando en segundo plano.
   Future<void> _navegarADirectorio(
     String ruta, {
     bool limpiarPila = false,
+    bool esRetroceso = false,
+    bool forzarRecarga = false,
   }) async {
+    _guardarScrollActual();
+    final idActual = ++_idNavegacion;
+    final criterio = ServicioPreferencias.criterioOrdenNotifier.value;
+    _criterioOrden = criterio;
+
+    final clave = _claveCacheRuta(ruta);
+    final cacheado = forzarRecarga ? null : _cacheDirectorios[clave];
+    final resultadoInmediato = cacheado != null
+        ? _ordenarResultado(cacheado, criterio)
+        : null;
+
     setState(() {
-      _estaCargandoDirectorio = true;
+      _direccionTransicion = esRetroceso ? -1 : 1;
       _modoTodasLasCarpetas = false;
       if (limpiarPila) {
         _pilaNavegacionRutas.clear();
       }
       if (!_pilaNavegacionRutas.contains(ruta)) {
         _pilaNavegacionRutas.add(ruta);
+      } else {
+        final idx = _pilaNavegacionRutas.indexOf(ruta);
+        if (idx >= 0 && idx < _pilaNavegacionRutas.length - 1) {
+          _pilaNavegacionRutas.removeRange(idx + 1, _pilaNavegacionRutas.length);
+        }
       }
       _rutaActualExploracion = ruta;
+      if (resultadoInmediato != null) {
+        _resultadoActual = resultadoInmediato;
+        _estaCargandoDirectorio = false;
+      } else if (!forzarRecarga) {
+        _estaCargandoDirectorio = true;
+      }
     });
 
-    final criterio = await ServicioPreferencias.obtenerCriterioOrdenVideos();
-    _criterioOrden = criterio;
+    if (resultadoInmediato != null) {
+      _restaurarScrollParaRuta(ruta, restaurarOffset: esRetroceso);
+    }
 
     final resultado =
         await ServicioAlmacenamientoVideo.explorarDirectorioJerarquico(
@@ -158,31 +313,27 @@ class PestanaCarpetasState extends State<PestanaCarpetas> {
           criterioOrden: criterio,
         );
 
-    if (mounted) {
+    if (!mounted || idActual != _idNavegacion) return;
+    _cacheDirectorios[clave] = resultado;
+
+    final yaMostrado = resultadoInmediato != null;
+    if (!yaMostrado || _cambioContenidoDirectorio(resultadoInmediato, resultado)) {
       setState(() {
         _resultadoActual = resultado;
         _estaCargandoDirectorio = false;
       });
-
-      // Auto-scroll al final de las migas de pan
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scrollControllerMigas.hasClients) {
-          _scrollControllerMigas.animateTo(
-            _scrollControllerMigas.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-          );
-        }
-      });
+      if (!yaMostrado) {
+        _restaurarScrollParaRuta(ruta, restaurarOffset: esRetroceso);
+      }
     }
   }
 
-  /// Retrocede un nivel en la jerarquía de carpetas.
+  /// Retrocede un nivel en la jerarquía de carpetas restaurando scroll instantáneamente.
   void _retrocederNivel() {
     if (_pilaNavegacionRutas.length > 1) {
       _pilaNavegacionRutas.removeLast();
       final rutaAnterior = _pilaNavegacionRutas.last;
-      _navegarADirectorio(rutaAnterior);
+      unawaited(_navegarADirectorio(rutaAnterior, esRetroceso: true));
     }
   }
 
@@ -255,6 +406,7 @@ class PestanaCarpetasState extends State<PestanaCarpetas> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return Scaffold(
       backgroundColor: ColoresApp.fondoPrincipal,
       body: Column(
@@ -262,11 +414,36 @@ class PestanaCarpetasState extends State<PestanaCarpetas> {
           // 1. BARRA DE MIGAS DE PAN (BREADCRUMBS) ESTILO EXPLORADOR CINEMÁTICO
           _construirBarraMigasDePan(),
 
-          // 2. LISTA DE ELEMENTOS VIRTUALIZADA CON LAZY LOADING
+          // 2. LISTA DE ELEMENTOS VIRTUALIZADA CON TRANSICIÓN DIRECCIONAL FLUIDA
           Expanded(
             child: _modoTodasLasCarpetas
                 ? _construirVistaTodasLasCarpetas()
-                : _construirVistaJerarquicaLazy(),
+                : AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 170),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) {
+                      final esEntrante =
+                          child.key == ValueKey(_rutaActualExploracion ?? '');
+                      final offsetInicial = esEntrante
+                          ? Offset(0.06 * _direccionTransicion, 0)
+                          : Offset(-0.04 * _direccionTransicion, 0);
+                      return FadeTransition(
+                        opacity: animation,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: offsetInicial,
+                            end: Offset.zero,
+                          ).animate(animation),
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: KeyedSubtree(
+                      key: ValueKey(_rutaActualExploracion ?? ''),
+                      child: _construirVistaJerarquicaLazy(),
+                    ),
+                  ),
           ),
         ],
       ),
@@ -309,7 +486,11 @@ class PestanaCarpetasState extends State<PestanaCarpetas> {
                       borderRadius: BorderRadius.circular(6),
                       onTap: () {
                         final seg = segmentos[i];
-                        _navegarADirectorio(seg.ruta);
+                        if (seg.ruta == _rutaActualExploracion) return;
+                        final esAtras = i < segmentos.length - 1;
+                        unawaited(
+                          _navegarADirectorio(seg.ruta, esRetroceso: esAtras),
+                        );
                       },
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -552,21 +733,35 @@ class PestanaCarpetasState extends State<PestanaCarpetas> {
 
     final subcarpetas = resultado.subcarpetas;
     final videos = resultado.videosDirectos;
+    final controladorScroll = _obtenerScrollControllerRuta(
+      resultado.rutaActual,
+    );
 
     return RefreshIndicator(
       color: ColoresApp.acentoPrimario,
       backgroundColor: ColoresApp.fondoSecundario,
       onRefresh: () async {
+        _cacheDirectorios.clear();
         ServicioAlmacenamientoVideo.limpiarCache();
         if (_rutaActualExploracion != null) {
-          await _navegarADirectorio(_rutaActualExploracion!);
+          await _navegarADirectorio(
+            _rutaActualExploracion!,
+            forzarRecarga: true,
+          );
         }
       },
-      child: CustomScrollView(
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        slivers: [
+      child: Scrollbar(
+        controller: controladorScroll,
+        interactive: true,
+        radius: const Radius.circular(6),
+        thickness: 4,
+        child: CustomScrollView(
+          controller: controladorScroll,
+          cacheExtent: 550,
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          slivers: [
           // 1. LISTA DE SUBCARPETAS (Colecciones multimedia)
           if (subcarpetas.isNotEmpty)
             SliverList.builder(
@@ -630,6 +825,7 @@ class PestanaCarpetasState extends State<PestanaCarpetas> {
           const SliverToBoxAdapter(child: SizedBox(height: 80)),
         ],
       ),
+      ),
     );
   }
 
@@ -648,24 +844,32 @@ class PestanaCarpetasState extends State<PestanaCarpetas> {
       color: ColoresApp.acentoPrimario,
       backgroundColor: ColoresApp.fondoSecundario,
       onRefresh: widget.alRefrescar,
-      child: ListView.builder(
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
+      child: Scrollbar(
+        controller: _scrollControllerTodas,
+        interactive: true,
+        radius: const Radius.circular(6),
+        thickness: 4,
+        child: ListView.builder(
+          controller: _scrollControllerTodas,
+          cacheExtent: 550,
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          padding: const EdgeInsets.only(top: 8, bottom: 80),
+          itemCount: widget.carpetasGlobales.length,
+          itemBuilder: (context, index) {
+            final carpeta = widget.carpetasGlobales[index];
+            return RepaintBoundary(
+              key: ValueKey(carpeta.ruta),
+              child: TarjetaCarpeta(
+                carpeta: carpeta,
+                alPresionar: () {
+                  unawaited(_navegarADirectorio(carpeta.ruta));
+                },
+              ),
+            );
+          },
         ),
-        padding: const EdgeInsets.only(top: 8, bottom: 80),
-        itemCount: widget.carpetasGlobales.length,
-        itemBuilder: (context, index) {
-          final carpeta = widget.carpetasGlobales[index];
-          return RepaintBoundary(
-            key: ValueKey(carpeta.ruta),
-            child: TarjetaCarpeta(
-              carpeta: carpeta,
-              alPresionar: () {
-                _navegarADirectorio(carpeta.ruta);
-              },
-            ),
-          );
-        },
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -8,7 +9,7 @@ import '../../widgets/tarjeta_video.dart';
 import '../pantalla_reproductor.dart';
 
 /// Pestaña de videos recientemente reproducidos con Hero Showcase cinematográfico para reanudar al instante.
-class PestanaRecientes extends StatelessWidget {
+class PestanaRecientes extends StatefulWidget {
   final List<ModeloVideo> videosRecientes;
   final VoidCallback alActualizar;
 
@@ -19,7 +20,40 @@ class PestanaRecientes extends StatelessWidget {
   });
 
   @override
+  State<PestanaRecientes> createState() => PestanaRecientesState();
+}
+
+class PestanaRecientesState extends State<PestanaRecientes>
+    with AutomaticKeepAliveClientMixin {
+  final ScrollController _controladorScroll = ScrollController();
+
+  @override
+  bool get wantKeepAlive => true;
+
+  /// Desplaza suavemente la lista de recientes al inicio al tocar la pestaña activa.
+  void irAlInicio() {
+    if (_controladorScroll.hasClients && _controladorScroll.offset > 0) {
+      unawaited(
+        _controladorScroll.animateTo(
+          0,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controladorScroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
+    final videosRecientes = widget.videosRecientes;
+    final alActualizar = widget.alActualizar;
     if (videosRecientes.isEmpty) {
       return Center(
         child: Padding(
@@ -72,149 +106,180 @@ class PestanaRecientes extends StatelessWidget {
         ? videosRecientes.sublist(1)
         : <ModeloVideo>[];
 
-    return ListView(
-      physics: const BouncingScrollPhysics(
-        parent: AlwaysScrollableScrollPhysics(),
-      ),
-      padding: const EdgeInsets.only(top: 10, bottom: 84),
-      children: [
-        // Encabezado de sección principal
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-          child: Row(
-            children: [
-              Container(
-                width: 4,
-                height: 16,
-                decoration: BoxDecoration(
-                  color: ColoresApp.acentoPrimario,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'Seguir viendo',
-                style: TextStyle(
-                  color: ColoresApp.textoPrincipal,
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.2,
-                ),
-              ),
-              const Spacer(),
-              if (videoHero.carpetaContenedora.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: ColoresApp.fondoTarjeta,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: ColoresApp.bordeSutil, width: 1),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.folder_outlined,
-                        color: ColoresApp.textoSecundario,
-                        size: 12,
-                      ),
-                      const SizedBox(width: 4),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 150),
-                        child: Text(
-                          videoHero.carpetaContenedora,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: ColoresApp.textoSecundario,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
+    return Scrollbar(
+      controller: _controladorScroll,
+      interactive: true,
+      radius: const Radius.circular(6),
+      thickness: 4,
+      child: CustomScrollView(
+        controller: _controladorScroll,
+        cacheExtent: 500,
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.only(top: 10),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Encabezado de sección principal
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 4,
+                          height: 16,
+                          decoration: BoxDecoration(
+                            color: ColoresApp.acentoPrimario,
+                            borderRadius: BorderRadius.circular(2),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-
-        // 1. HERO SHOWCASE CINEMÁTICO DEL ÚLTIMO VIDEO
-        RepaintBoundary(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: _construirHeroCard(context, videoHero),
-          ),
-        ),
-
-        // 2. LISTA DE OTROS VIDEOS EN PROGRESO (SI EXISTEN)
-        if (otrosVideos.isNotEmpty) ...[
-          const SizedBox(height: 22),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'También en progreso',
-                  style: TextStyle(
-                    color: ColoresApp.textoPrincipal,
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.2,
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: ColoresApp.fondoTarjeta,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: ColoresApp.bordeSutil, width: 1),
-                  ),
-                  child: Text(
-                    '${otrosVideos.length}',
-                    style: const TextStyle(
-                      color: ColoresApp.textoSecundario,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
+                        const SizedBox(width: 8),
+                        const Text(
+                          'Seguir viendo',
+                          style: TextStyle(
+                            color: ColoresApp.textoPrincipal,
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                        const Spacer(),
+                        if (videoHero.carpetaContenedora.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: ColoresApp.fondoTarjeta,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: ColoresApp.bordeSutil,
+                                width: 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.folder_outlined,
+                                  color: ColoresApp.textoSecundario,
+                                  size: 12,
+                                ),
+                                const SizedBox(width: 4),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 150,
+                                  ),
+                                  child: Text(
+                                    videoHero.carpetaContenedora,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: ColoresApp.textoSecundario,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                ),
-              ],
+
+                  // 1. HERO SHOWCASE CINEMÁTICO DEL ÚLTIMO VIDEO
+                  RepaintBoundary(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: _construirHeroCard(context, videoHero),
+                    ),
+                  ),
+
+                  if (otrosVideos.isNotEmpty) ...[
+                    const SizedBox(height: 22),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'También en progreso',
+                            style: TextStyle(
+                              color: ColoresApp.textoPrincipal,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.2,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: ColoresApp.fondoTarjeta,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: ColoresApp.bordeSutil,
+                                width: 1,
+                              ),
+                            ),
+                            child: Text(
+                              '${otrosVideos.length}',
+                              style: const TextStyle(
+                                color: ColoresApp.textoSecundario,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 6),
-          ...otrosVideos.asMap().entries.map((entry) {
-            final index = entry.key + 1; // Índice en videosRecientes
-            final video = entry.value;
 
-            return RepaintBoundary(
-              key: ValueKey(video.ruta),
-              child: TarjetaVideo(
-                video: video,
-                alPresionar: () async {
-                  await PantallaReproductor.abrir(
-                    context,
-                    video,
-                    listaReproduccion: videosRecientes,
-                    indiceInicial: index,
-                  );
-                  alActualizar();
-                },
-                alReiniciarProgreso: alActualizar,
-                alAlternarFavorito: alActualizar,
-                alActualizar: alActualizar,
-              ),
-            );
-          }),
+          // 2. LISTA PEREZOSA DE OTROS VIDEOS EN PROGRESO (SI EXISTEN)
+          if (otrosVideos.isNotEmpty)
+            SliverList.builder(
+              itemCount: otrosVideos.length,
+              itemBuilder: (context, idx) {
+                final index = idx + 1; // Índice en videosRecientes
+                final video = otrosVideos[idx];
+                return RepaintBoundary(
+                  key: ValueKey(video.ruta),
+                  child: TarjetaVideo(
+                    video: video,
+                    alPresionar: () async {
+                      await PantallaReproductor.abrir(
+                        context,
+                        video,
+                        listaReproduccion: videosRecientes,
+                        indiceInicial: index,
+                      );
+                      alActualizar();
+                    },
+                    alReiniciarProgreso: alActualizar,
+                    alAlternarFavorito: alActualizar,
+                    alActualizar: alActualizar,
+                  ),
+                );
+              },
+            ),
+
+          const SliverToBoxAdapter(child: SizedBox(height: 84)),
         ],
-      ],
+      ),
     );
   }
 
@@ -457,10 +522,10 @@ class PestanaRecientes extends StatelessWidget {
                     await PantallaReproductor.abrir(
                       context,
                       video,
-                      listaReproduccion: videosRecientes,
+                      listaReproduccion: widget.videosRecientes,
                       indiceInicial: 0,
                     );
-                    alActualizar();
+                    widget.alActualizar();
                   },
                 ),
               ),

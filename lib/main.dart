@@ -6,6 +6,7 @@ import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:media_kit/media_kit.dart';
 import 'constantes/temas_app.dart';
 import 'pantallas/pantalla_principal.dart';
+import 'servicios/piscina_reproductor.dart';
 import 'servicios/servicio_miniaturas_video.dart';
 
 void main() async {
@@ -42,6 +43,11 @@ void main() async {
   );
 
   runApp(const AplicacionReproductorMP4());
+
+  // Precalentar una instancia de libmpv tras el primer frame para apertura <50ms
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    PiscinaReproductor.instancia.precalentarEnSegundoPlano();
+  });
 }
 
 /// Widget raíz de la aplicación de reproducción de video.

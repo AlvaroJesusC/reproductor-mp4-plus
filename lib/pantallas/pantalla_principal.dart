@@ -38,7 +38,16 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
   List<ModeloVideo> _videosRecientes = [];
   List<ModeloCarpetaVideo> _carpetasVideos = [];
 
-  // Clave para controlar la navegación interna de la pestaña Carpetas
+  // Controlador para transición fluida y deslizable entre pestañas a 144Hz
+  late final PageController _controladorPaginas = PageController(
+    initialPage: _indicePestana,
+  );
+
+  // Claves para controlar la navegación interna y el scroll-to-top de cada pestaña
+  final GlobalKey<PestanaRecientesState> _clavePestanaRecientes =
+      GlobalKey<PestanaRecientesState>();
+  final GlobalKey<PestanaTodosLosVideosState> _clavePestanaVideos =
+      GlobalKey<PestanaTodosLosVideosState>();
   final GlobalKey<PestanaCarpetasState> _clavePestanaCarpetas =
       GlobalKey<PestanaCarpetasState>();
 
@@ -66,6 +75,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
       _alCambiarProgresoGlobal,
     );
     _timerActualizacion?.cancel();
+    _controladorPaginas.dispose();
     super.dispose();
   }
 
@@ -210,6 +220,38 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
     }
   }
 
+  /// Cambia de pestaña con animación suave o vuelve al inicio si ya estaba seleccionada.
+  void _seleccionarPestana(int idx) {
+    if (idx == _indicePestana) {
+      unawaited(HapticFeedback.selectionClick());
+      if (idx == 0) {
+        _clavePestanaRecientes.currentState?.irAlInicio();
+      } else if (idx == 1) {
+        _clavePestanaVideos.currentState?.irAlInicio();
+      } else if (idx == 2) {
+        _clavePestanaCarpetas.currentState?.irAlInicio();
+      }
+      return;
+    }
+
+    unawaited(HapticFeedback.selectionClick());
+    setState(() {
+      _indicePestana = idx;
+    });
+    if (_controladorPaginas.hasClients) {
+      unawaited(
+        _controladorPaginas.animateToPage(
+          idx,
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+    if (idx == 0) {
+      unawaited(_actualizarProgresoEnMemoria());
+    }
+  }
+
   /// Manejo inteligente del botón de retroceso (Atrás) de Android.
   void _manejarRetroceso(bool didPop) {
     if (didPop) return;
@@ -231,9 +273,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
 
     // 2. Si estamos en otra pestaña ("Carpetas" o "Continuar" en su raíz), volver a la pestaña de "Videos"
     if (_indicePestana != 1) {
-      setState(() {
-        _indicePestana = 1;
-      });
+      _seleccionarPestana(1);
       return;
     }
 
@@ -619,14 +659,28 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                   ),
                 ),
               )
-            : IndexedStack(
-                index: _indicePestana,
+            : PageView(
+                controller: _controladorPaginas,
+                physics: const BouncingScrollPhysics(),
+                onPageChanged: (idx) {
+                  if (_indicePestana != idx) {
+                    unawaited(HapticFeedback.selectionClick());
+                    setState(() {
+                      _indicePestana = idx;
+                    });
+                    if (idx == 0) {
+                      unawaited(_actualizarProgresoEnMemoria());
+                    }
+                  }
+                },
                 children: [
                   PestanaRecientes(
+                    key: _clavePestanaRecientes,
                     videosRecientes: _videosRecientes,
                     alActualizar: _actualizarProgresoEnMemoria,
                   ),
                   PestanaTodosLosVideos(
+                    key: _clavePestanaVideos,
                     videos: _todosLosVideos,
                     alRefrescar: () => _cargarVideos(forzarLimpiezaCache: true),
                     alActualizar: _actualizarProgresoEnMemoria,
@@ -678,14 +732,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
           ),
           child: NavigationBar(
             selectedIndex: _indicePestana,
-            onDestinationSelected: (idx) {
-              setState(() {
-                _indicePestana = idx;
-              });
-              if (idx == 0) {
-                unawaited(_actualizarProgresoEnMemoria());
-              }
-            },
+            onDestinationSelected: _seleccionarPestana,
             destinations: [
               NavigationDestination(
                 icon: Badge(

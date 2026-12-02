@@ -6,6 +6,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../../modelos/modelo_video.dart';
 import '../../pantallas/pantalla_reproductor.dart';
 import '../../servicios/logica_reanudacion_video.dart';
+import '../../servicios/piscina_reproductor.dart';
 import '../../servicios/servicio_preferencias.dart';
 import 'servicio_pip_nativo.dart';
 
@@ -276,6 +277,7 @@ class GestorPipGlobal {
     unawaited(ServicioPipNativo.configurarAutoPip(false));
 
     final playerADispose = disponerReproductor ? reproductor : null;
+    final controladorADispose = disponerReproductor ? controladorVideo : null;
     reproductor = null;
     controladorVideo = null;
     videoActual = null;
@@ -294,8 +296,17 @@ class GestorPipGlobal {
       } catch (_) {}
     }
 
-    try {
-      await playerADispose?.dispose();
-    } catch (_) {}
+    if (playerADispose != null) {
+      if (controladorADispose != null) {
+        await PiscinaReproductor.instancia.reciclarOLiberar(
+          reproductor: playerADispose,
+          controlador: controladorADispose,
+        );
+      } else {
+        try {
+          await playerADispose.dispose();
+        } catch (_) {}
+      }
+    }
   }
 }

@@ -16,7 +16,9 @@ import '../modelos/modelo_opciones_reproduccion.dart';
 import '../modelos/modelo_orden_videos.dart';
 import '../modelos/modelo_pista_media.dart';
 import '../modelos/modelo_video.dart';
+import '../servicios/acumulador_salto_rapido.dart';
 import '../servicios/logica_reanudacion_video.dart';
+import '../servicios/piscina_reproductor.dart';
 import '../servicios/servicio_almacenamiento_video.dart';
 import '../servicios/servicio_duracion_video.dart';
 import '../servicios/servicio_preferencias.dart';
@@ -94,9 +96,19 @@ class PantallaReproductor extends StatefulWidget {
               controladorExistente: ctrl,
             ),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return FadeTransition(opacity: animation, child: child);
+          final curva = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curva,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.965, end: 1.0).animate(curva),
+              child: child,
+            ),
+          );
         },
-        transitionDuration: const Duration(milliseconds: 180),
+        transitionDuration: const Duration(milliseconds: 190),
         // Al regresar no se mezcla la superficie nativa con la biblioteca.
         reverseTransitionDuration: Duration.zero,
       ),
@@ -253,9 +265,14 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   int _indiceCapituloOSD = 0;
   Timer? _temporizadorOcultarOSD;
 
-  // Fast-Seeking por Keyframes para scrubber y gestos a 144Hz sin micro-congelamientos
+  // Fast-Seeking por Keyframes y cola single-flight sin solapamiento a 144Hz
   bool _arrastrandoScrubber = false;
   DateTime _ultimoFastSeekTimestamp = DateTime.fromMillisecondsSinceEpoch(0);
+  final AcumuladorSaltoRapido _acumuladorSalto = AcumuladorSaltoRapido();
+  bool _seekEnVuelo = false;
+  int? _seekPendienteMs;
+  bool _seekPendienteExacto = false;
+  Timer? _temporizadorGuardarSeek;
 
   // Optimización de I/O en disco (Throttling) y control de reanudación fiable
   int _ultimoGuardadoTimestamp = 0;
@@ -403,55 +420,11 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         return;
       }
 
-      _reproductor = Player(
-        configuration: const PlayerConfiguration(bufferSize: 32 * 1024 * 1024),
-      );
+      // Adquirir instancia precalentada del pool (<50ms) con hr-seek=no y mediacodec
+      final instanciaMotor = await PiscinaReproductor.instancia.adquirir();
+      _reproductor = instanciaMotor.reproductor;
+      _controladorVideo = instanciaMotor.controlador;
       _reproductorCreado = true;
-
-      final dynamic platform = _reproductor.platform;
-      if (platform != null) {
-        // Aceleración directa por hardware en GPU (mediacodec en Android)
-        if (Platform.isAndroid) {
-          await _establecerPropiedadMpvSegura(platform, 'hwdec', 'mediacodec');
-        } else {
-          await _establecerPropiedadMpvSegura(platform, 'hwdec', 'auto-safe');
-        }
-        await _establecerPropiedadMpvSegura(platform, 'hwdec-codecs', 'all');
-        await _establecerPropiedadMpvSegura(platform, 'sub-auto', 'fuzzy');
-        await _establecerPropiedadMpvSegura(
-          platform,
-          'sub-file-paths',
-          'subs:Subs:subtitles:Subtitles',
-        );
-        await _establecerPropiedadMpvSegura(
-          platform,
-          'audio-file-auto',
-          'fuzzy',
-        );
-        await _establecerPropiedadMpvSegura(
-          platform,
-          'demuxer-mkv-subtitle-preroll',
-          'yes',
-        );
-        await _establecerPropiedadMpvSegura(
-          platform,
-          'demuxer-lavf-probesize',
-          '10000000',
-        );
-        await _establecerPropiedadMpvSegura(
-          platform,
-          'demuxer-lavf-analyzeduration',
-          '10',
-        );
-      }
-
-      _controladorVideo = VideoController(
-        _reproductor,
-        configuration: const VideoControllerConfiguration(
-          enableHardwareAcceleration: true,
-          androidAttachSurfaceAfterVideoParameters: true,
-        ),
-      );
 
       _velocidadActual = await ServicioPreferencias.obtenerVelocidadPreferida();
       await _reproductor.setRate(_velocidadActual);
@@ -485,6 +458,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         if (!mounted ||
             _estaSaliendo ||
             _arrastrandoScrubber ||
+            _seekEnVuelo ||
             idCargaSuscripcion != _idCargaVideo) {
           return;
         }
@@ -769,6 +743,11 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _ultimaPosicionValidaMs = 0;
     _usuarioHizoSeekManual = false;
     _estabaReproduciendoMotor = false;
+    _acumuladorSalto.reiniciar();
+    _seekEnVuelo = false;
+    _seekPendienteMs = null;
+    _seekPendienteExacto = false;
+    _temporizadorGuardarSeek?.cancel();
 
     try {
       final archivo = File(_videoActual.ruta);
@@ -1314,44 +1293,116 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     }
   }
 
-  /// Salto rápido de +10 segundos con animación visual.
-  Future<void> _saltarAdelante() async {
-    if (!_estaInicializado || _estaSaliendo) return;
-    final nuevaPos = _reproductor.state.position + const Duration(seconds: 10);
-    final limite = _reproductor.state.duration;
-    final destino = nuevaPos > limite ? limite : nuevaPos;
-    await _reproductor.seek(destino);
-    _registrarSeekManualYGuardar(destino.inMilliseconds);
-    _mostrarOSDSeek(10, destino.inMilliseconds);
-    _reiniciarTemporizadorOcultarControles();
+  void _programarGuardadoTrasSeek(int destinoMs) {
+    _usuarioHizoSeekManual = true;
+    _reanudacionAplicada = true;
+    _ultimaPosicionValidaMs = destinoMs;
+    _ultimoGuardadoTimestamp = DateTime.now().millisecondsSinceEpoch;
+    _temporizadorGuardarSeek?.cancel();
+    if (destinoMs <= LogicaReanudacionVideo.umbralMinimoProgresoMs) return;
+    _temporizadorGuardarSeek = Timer(const Duration(milliseconds: 450), () {
+      if (!mounted || _estaSaliendo) return;
+      unawaited(
+        _guardarProgresoInmediato(posicionForzadaMs: destinoMs)
+            .catchError((_) {}),
+      );
+    });
   }
 
-  /// Salto rápido de -10 segundos.
-  Future<void> _saltarAtras() async {
+  /// Ejecuta un seek nativo instantáneo por keyframes (`hr-seek=no`) o exacto
+  /// (`absolute+exact` únicamente para Búsqueda Fina), usando cola single-flight
+  /// para no saturar `libmpv`/`mediacodec` cuando llegan múltiples saltos seguidos.
+  void _despacharSeek(int destinoMs, {bool exacto = false}) {
     if (!_estaInicializado || _estaSaliendo) return;
-    final nuevaPos = _reproductor.state.position - const Duration(seconds: 10);
-    final destino = nuevaPos < Duration.zero ? Duration.zero : nuevaPos;
-    await _reproductor.seek(destino);
-    _registrarSeekManualYGuardar(destino.inMilliseconds);
-    _mostrarOSDSeek(-10, destino.inMilliseconds);
-    _reiniciarTemporizadorOcultarControles();
+
+    if (_seekEnVuelo) {
+      _seekPendienteMs = destinoMs;
+      _seekPendienteExacto = exacto;
+      return;
+    }
+
+    _seekEnVuelo = true;
+    final idCargaActual = _idCargaVideo;
+    unawaited(_ejecutarSeekNativo(destinoMs, exacto: exacto).whenComplete(() {
+      if (_estaSaliendo || !mounted || idCargaActual != _idCargaVideo) {
+        _seekEnVuelo = false;
+        _seekPendienteMs = null;
+        return;
+      }
+
+      final siguienteMs = _seekPendienteMs;
+      final siguienteExacto = _seekPendienteExacto;
+      _seekPendienteMs = null;
+      _seekPendienteExacto = false;
+      _seekEnVuelo = false;
+
+      if (siguienteMs != null) {
+        _despacharSeek(siguienteMs, exacto: siguienteExacto);
+      }
+    }));
   }
+
+  Future<void> _ejecutarSeekNativo(int destinoMs, {bool exacto = false}) async {
+    try {
+      if (exacto) {
+        final dynamic platform = _reproductor.platform;
+        if (platform != null) {
+          final segundos = (destinoMs / 1000.0).toStringAsFixed(4);
+          await platform.command(<String>['seek', segundos, 'absolute+exact']);
+          return;
+        }
+      }
+      // Con `hr-seek=no` en el motor, `seek()` salta directo al keyframe más
+      // cercano (~20-60ms) y actualiza limpiamente el estado `completed`.
+      await _reproductor.seek(Duration(milliseconds: destinoMs));
+    } catch (_) {}
+  }
+
+  /// Ejecuta un salto relativo acumulativo (+10s / -10s) con feedback en el frame 0.
+  void _ejecutarSaltoRelativo(int deltaSegundos) {
+    if (!_estaInicializado || _estaSaliendo) return;
+    final durMotorMs = _reproductor.state.duration.inMilliseconds;
+    final durMs = durMotorMs > 0 ? durMotorMs : _videoActual.duracionTotalMs;
+    final posMotorMs = _reproductor.state.position.inMilliseconds;
+
+    final resultado = _acumuladorSalto.registrarSalto(
+      deltaSegundos: deltaSegundos,
+      posicionActualMotorMs: posMotorMs,
+      duracionTotalMs: durMs,
+    );
+
+    // 1. Respuesta inmediata en el frame 0: scrubber, OSD y háptica antes de esperar a libmpv
+    unawaited(HapticFeedback.selectionClick());
+    _actualizarProgreso(posicionMs: resultado.destinoMs);
+    _mostrarOSDSeek(resultado.deltaAcumuladoSegundos, resultado.destinoMs);
+    _reiniciarTemporizadorOcultarControles();
+
+    // 2. Despachar seek rápido por keyframe sin solapamiento + guardado debounced
+    _despacharSeek(resultado.destinoMs, exacto: false);
+    _programarGuardadoTrasSeek(resultado.destinoMs);
+  }
+
+  /// Salto rápido acumulativo de +10 segundos con respuesta instantánea.
+  void _saltarAdelante() => _ejecutarSaltoRelativo(10);
+
+  /// Salto rápido acumulativo de -10 segundos con respuesta instantánea.
+  void _saltarAtras() => _ejecutarSaltoRelativo(-10);
 
   /// Ejecuta una búsqueda rápida no bloqueante por fotogramas clave (Keyframes)
-  /// con limitador de frecuencia para no saturar el canal C++ / libmpv durante el arrastre a 144Hz.
+  /// durante arrastre horizontal sin saturar el canal C++ / libmpv.
   void _ejecutarFastSeek(Duration posicion) {
     if (!_estaInicializado || _estaSaliendo) return;
     final ahora = DateTime.now();
-    if (ahora.difference(_ultimoFastSeekTimestamp).inMilliseconds >= 60) {
+    if (ahora.difference(_ultimoFastSeekTimestamp).inMilliseconds >= 75) {
       _ultimoFastSeekTimestamp = ahora;
-      // Seek asíncrono no bloqueante: libmpv busca al keyframe más cercano de inmediato
-      unawaited(_reproductor.seek(posicion));
+      _despacharSeek(posicion.inMilliseconds, exacto: false);
     }
   }
 
   void _iniciarCambioProgreso(double ratio) {
     if (!_estaInicializado || _estaSaliendo) return;
     _arrastrandoScrubber = true;
+    _acumuladorSalto.reiniciar();
     _temporizadorOcultarControles?.cancel();
     final duracionMs = _reproductor.state.duration.inMilliseconds;
     _controladorVistaPrevia.alIniciarArrastre(ratio, duracionMs);
@@ -1374,13 +1425,17 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   Future<void> _finalizarCambioProgreso(double ratio) async {
     if (!_estaInicializado || _estaSaliendo) return;
     _arrastrandoScrubber = false;
+    final eraBusquedaFina = _controladorVistaPrevia.estado.value.enBusquedaFina;
     final duracionMs = _reproductor.state.duration.inMilliseconds;
     final objetivoMs = _controladorVistaPrevia.alFinalizarArrastre(
       ratioFallback: ratio,
       duracionMs: duracionMs,
     );
-    await _reproductor.seek(Duration(milliseconds: objetivoMs));
-    _registrarSeekManualYGuardar(objetivoMs);
+    _actualizarProgreso(posicionMs: objetivoMs);
+    // Salto instantáneo por keyframe en arrastre normal; exacto solo si el usuario
+    // activó intencionalmente el modo de Búsqueda Fina deslizando hacia arriba.
+    _despacharSeek(objetivoMs, exacto: eraBusquedaFina);
+    _programarGuardadoTrasSeek(objetivoMs);
     _reiniciarTemporizadorOcultarControles();
   }
 
@@ -2940,6 +2995,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
           if (_estaInicializado) {
             _modoGestoActivo = _ModoGestoTactil.seek;
             _arrastrandoScrubber = true;
+            _acumuladorSalto.reiniciar();
             _posicionInicialTouchX = details.localFocalPoint.dx;
             _posicionInicialSeekMs =
                 _reproductor.state.position.inMilliseconds;
@@ -3004,6 +3060,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
           .clamp(0, duracionTotalMs);
 
       _tipoGestoActual = TipoGestoOSD.posicionTiempo;
+      _actualizarProgreso(posicionMs: _posicionSeekArrastreMs);
       _notificarCambioOSD();
       _ejecutarFastSeek(Duration(milliseconds: _posicionSeekArrastreMs));
     }
@@ -3026,8 +3083,9 @@ class _PantallaReproductorState extends State<PantallaReproductor>
 
     if (_modoGestoActivo == _ModoGestoTactil.seek) {
       _arrastrandoScrubber = false;
-      await _reproductor.seek(Duration(milliseconds: _posicionSeekArrastreMs));
-      _registrarSeekManualYGuardar(_posicionSeekArrastreMs);
+      _actualizarProgreso(posicionMs: _posicionSeekArrastreMs);
+      _despacharSeek(_posicionSeekArrastreMs, exacto: false);
+      _programarGuardadoTrasSeek(_posicionSeekArrastreMs);
       _reiniciarTemporizadorOcultarControles();
     }
 
@@ -3121,6 +3179,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _temporizadorApagadoTimer?.cancel();
     _temporizadorAutoplay?.cancel();
     _temporizadorReintentoPistas?.cancel();
+    _temporizadorGuardarSeek?.cancel();
     if (_temporizadorGuardarVelocidad?.isActive ?? false) {
       _temporizadorGuardarVelocidad?.cancel();
       unawaited(
@@ -3162,9 +3221,16 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       ),
     );
 
-    // Si el reproductor fue cedido al PiP, se mantiene vivo para el mini-reproductor
+    // Si el reproductor fue cedido al PiP, se mantiene vivo para el mini-reproductor;
+    // en caso contrario se recicla en el pool precalentado para apertura instantánea (<50ms).
     if (_reproductorCreado && !_reproductorCedidoAlPip) {
-      _reproductor.dispose();
+      unawaited(
+        PiscinaReproductor.instancia.reciclarOLiberar(
+          reproductor: _reproductor,
+          controlador: _controladorVideo,
+          huboFallbackSoftware: _reintentadoConSoftware,
+        ),
+      );
     }
     super.dispose();
   }

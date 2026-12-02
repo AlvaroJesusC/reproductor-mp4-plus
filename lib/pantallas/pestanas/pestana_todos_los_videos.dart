@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_orden_videos.dart';
 import '../../modelos/modelo_video.dart';
@@ -36,11 +37,14 @@ class PestanaTodosLosVideos extends StatefulWidget {
   });
 
   @override
-  State<PestanaTodosLosVideos> createState() => _PestanaTodosLosVideosState();
+  State<PestanaTodosLosVideos> createState() => PestanaTodosLosVideosState();
 }
 
-class _PestanaTodosLosVideosState extends State<PestanaTodosLosVideos> {
+class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
+    with AutomaticKeepAliveClientMixin {
   final TextEditingController _controladorBusqueda = TextEditingController();
+  final ScrollController _controladorScrollLista = ScrollController();
+  final ScrollController _controladorScrollCuadricula = ScrollController();
   Timer? _temporizadorBusqueda;
   String _filtroTexto = '';
   CriterioOrdenVideos _criterioOrden =
@@ -50,12 +54,32 @@ class _PestanaTodosLosVideosState extends State<PestanaTodosLosVideos> {
   late List<ModeloVideo> _videosVisibles;
 
   @override
+  bool get wantKeepAlive => true;
+
+  /// Desplaza suavemente la lista o cuadrícula hasta el inicio al tocar la pestaña activa.
+  void irAlInicio() {
+    final ctrl = _modoCuadricula
+        ? _controladorScrollCuadricula
+        : _controladorScrollLista;
+    if (ctrl.hasClients && ctrl.offset > 0) {
+      unawaited(
+        ctrl.animateTo(
+          0,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  @override
   void initState() {
     super.initState();
     _videosVisibles = _calcularVideosVisibles();
     ServicioPreferencias.criterioOrdenNotifier.addListener(
       _alCambiarCriterioGlobal,
     );
+    ServicioPreferencias.versionProgreso.addListener(_alCambiarProgresoGlobal);
     ServicioPreferencias.obtenerCriterioOrdenVideos().then((criterio) {
       if (mounted && criterio != _criterioOrden) {
         _criterioOrden = criterio;
@@ -78,10 +102,20 @@ class _PestanaTodosLosVideosState extends State<PestanaTodosLosVideos> {
     _actualizarVideosVisibles();
   }
 
+  void _alCambiarProgresoGlobal() {
+    if (!mounted) return;
+    _actualizarVideosVisibles();
+  }
+
   @override
   void didUpdateWidget(covariant PestanaTodosLosVideos oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _videosVisibles = _calcularVideosVisibles();
+    // Evitar re-filtrar y re-ordenar toda la biblioteca en cambios de pestaña
+    // cuando la lista de videos no cambió de referencia ni longitud.
+    if (!identical(oldWidget.videos, widget.videos) ||
+        oldWidget.videos.length != widget.videos.length) {
+      _videosVisibles = _calcularVideosVisibles();
+    }
   }
 
   @override
@@ -89,8 +123,13 @@ class _PestanaTodosLosVideosState extends State<PestanaTodosLosVideos> {
     ServicioPreferencias.criterioOrdenNotifier.removeListener(
       _alCambiarCriterioGlobal,
     );
+    ServicioPreferencias.versionProgreso.removeListener(
+      _alCambiarProgresoGlobal,
+    );
     _temporizadorBusqueda?.cancel();
     _controladorBusqueda.dispose();
+    _controladorScrollLista.dispose();
+    _controladorScrollCuadricula.dispose();
     super.dispose();
   }
 
@@ -139,6 +178,7 @@ class _PestanaTodosLosVideosState extends State<PestanaTodosLosVideos> {
   }
 
   void _alternarModoVista() {
+    unawaited(HapticFeedback.selectionClick());
     setState(() {
       _modoCuadricula = !_modoCuadricula;
     });
@@ -161,6 +201,7 @@ class _PestanaTodosLosVideosState extends State<PestanaTodosLosVideos> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final videosFiltrados = _videosVisibles;
 
     return Column(
@@ -318,6 +359,7 @@ class _PestanaTodosLosVideosState extends State<PestanaTodosLosVideos> {
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
                 onSelected: (selected) {
                   if (selected) {
+                    unawaited(HapticFeedback.selectionClick());
                     setState(() {
                       _filtroCategoria = cat;
                     });
@@ -449,94 +491,113 @@ class _PestanaTodosLosVideosState extends State<PestanaTodosLosVideos> {
                             final columnas = constraints.maxWidth >= 840
                                 ? 4
                                 : (constraints.maxWidth >= 540 ? 3 : 2);
-                            return GridView.builder(
-                              key: const PageStorageKey('grid_videos'),
-                              padding: const EdgeInsets.fromLTRB(14, 6, 14, 80),
-                              cacheExtent: 600,
-                              physics: const BouncingScrollPhysics(
-                                parent: AlwaysScrollableScrollPhysics(),
+                            return Scrollbar(
+                              controller: _controladorScrollCuadricula,
+                              interactive: true,
+                              radius: const Radius.circular(6),
+                              thickness: 4,
+                              child: GridView.builder(
+                                controller: _controladorScrollCuadricula,
+                                key: const PageStorageKey('grid_videos'),
+                                padding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  6,
+                                  14,
+                                  80,
+                                ),
+                                cacheExtent: 600,
+                                physics: const BouncingScrollPhysics(
+                                  parent: AlwaysScrollableScrollPhysics(),
+                                ),
+                                gridDelegate:
+                                    SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: columnas,
+                                      childAspectRatio: 0.84,
+                                      crossAxisSpacing: 10,
+                                      mainAxisSpacing: 10,
+                                    ),
+                                itemCount: videosFiltrados.length,
+                                itemBuilder: (context, index) {
+                                  final video = videosFiltrados[index];
+                                  return RepaintBoundary(
+                                    key: ValueKey(video.ruta),
+                                    child: TarjetaVideoCuadricula(
+                                      video: video,
+                                      alPresionar: () async {
+                                        await PantallaReproductor.abrir(
+                                          context,
+                                          video,
+                                          listaReproduccion: videosFiltrados,
+                                          indiceInicial: index,
+                                        );
+                                        widget.alActualizar();
+                                        _actualizarVideosVisibles();
+                                      },
+                                      alAlternarFavorito: () {
+                                        widget.alActualizar();
+                                        _actualizarVideosVisibles();
+                                      },
+                                      alReiniciarProgreso: () {
+                                        widget.alActualizar();
+                                        _actualizarVideosVisibles();
+                                      },
+                                      alActualizar: () {
+                                        widget.alActualizar();
+                                        _actualizarVideosVisibles();
+                                      },
+                                    ),
+                                  );
+                                },
                               ),
-                              gridDelegate:
-                                  SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: columnas,
-                                    childAspectRatio: 0.84,
-                                    crossAxisSpacing: 10,
-                                    mainAxisSpacing: 10,
-                                  ),
-                              itemCount: videosFiltrados.length,
-                              itemBuilder: (context, index) {
-                                final video = videosFiltrados[index];
-                                return RepaintBoundary(
-                                  key: ValueKey(video.ruta),
-                                  child: TarjetaVideoCuadricula(
-                                    video: video,
-                                    alPresionar: () async {
-                                      await PantallaReproductor.abrir(
-                                        context,
-                                        video,
-                                        listaReproduccion: videosFiltrados,
-                                        indiceInicial: index,
-                                      );
-                                      widget.alActualizar();
-                                      _actualizarVideosVisibles();
-                                    },
-                                    alAlternarFavorito: () {
-                                      widget.alActualizar();
-                                      _actualizarVideosVisibles();
-                                    },
-                                    alReiniciarProgreso: () {
-                                      widget.alActualizar();
-                                      _actualizarVideosVisibles();
-                                    },
-                                    alActualizar: () {
-                                      widget.alActualizar();
-                                      _actualizarVideosVisibles();
-                                    },
-                                  ),
-                                );
-                              },
                             );
                           },
                         )
-                      : ListView.builder(
-                          key: const PageStorageKey('lista_videos'),
-                          padding: const EdgeInsets.only(top: 4, bottom: 80),
-                          cacheExtent: 600,
-                          physics: const BouncingScrollPhysics(
-                            parent: AlwaysScrollableScrollPhysics(),
+                      : Scrollbar(
+                          controller: _controladorScrollLista,
+                          interactive: true,
+                          radius: const Radius.circular(6),
+                          thickness: 4,
+                          child: ListView.builder(
+                            controller: _controladorScrollLista,
+                            key: const PageStorageKey('lista_videos'),
+                            padding: const EdgeInsets.only(top: 4, bottom: 80),
+                            cacheExtent: 600,
+                            physics: const BouncingScrollPhysics(
+                              parent: AlwaysScrollableScrollPhysics(),
+                            ),
+                            itemCount: videosFiltrados.length,
+                            itemBuilder: (context, index) {
+                              final video = videosFiltrados[index];
+                              return RepaintBoundary(
+                                key: ValueKey(video.ruta),
+                                child: TarjetaVideo(
+                                  video: video,
+                                  alPresionar: () async {
+                                    await PantallaReproductor.abrir(
+                                      context,
+                                      video,
+                                      listaReproduccion: videosFiltrados,
+                                      indiceInicial: index,
+                                    );
+                                    widget.alActualizar();
+                                    _actualizarVideosVisibles();
+                                  },
+                                  alAlternarFavorito: () {
+                                    widget.alActualizar();
+                                    _actualizarVideosVisibles();
+                                  },
+                                  alReiniciarProgreso: () {
+                                    widget.alActualizar();
+                                    _actualizarVideosVisibles();
+                                  },
+                                  alActualizar: () {
+                                    widget.alActualizar();
+                                    _actualizarVideosVisibles();
+                                  },
+                                ),
+                              );
+                            },
                           ),
-                          itemCount: videosFiltrados.length,
-                          itemBuilder: (context, index) {
-                            final video = videosFiltrados[index];
-                            return RepaintBoundary(
-                              key: ValueKey(video.ruta),
-                              child: TarjetaVideo(
-                                video: video,
-                                alPresionar: () async {
-                                  await PantallaReproductor.abrir(
-                                    context,
-                                    video,
-                                    listaReproduccion: videosFiltrados,
-                                    indiceInicial: index,
-                                  );
-                                  widget.alActualizar();
-                                  _actualizarVideosVisibles();
-                                },
-                                alAlternarFavorito: () {
-                                  widget.alActualizar();
-                                  _actualizarVideosVisibles();
-                                },
-                                alReiniciarProgreso: () {
-                                  widget.alActualizar();
-                                  _actualizarVideosVisibles();
-                                },
-                                alActualizar: () {
-                                  widget.alActualizar();
-                                  _actualizarVideosVisibles();
-                                },
-                              ),
-                            );
-                          },
                         ),
                 ),
         ),
