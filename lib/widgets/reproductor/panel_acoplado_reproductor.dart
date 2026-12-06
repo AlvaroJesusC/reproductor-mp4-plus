@@ -22,6 +22,31 @@ class PanelAcopladoReproductor extends StatelessWidget {
   /// Superficie Obsidian más translúcida para paneles de ajuste en vivo sobre video.
   static const Color fondoObsidianTranslucido = Color(0xCC0A0E17);
 
+  /// Duración de entrada ultrarrápida optimizada para pantallas 60/120/144Hz.
+  static const Duration duracionEntrada = Duration(milliseconds: 150);
+
+  /// Duración de salida ágil sin arrastre visual.
+  static const Duration duracionSalida = Duration(milliseconds: 125);
+
+  /// Curva expo-out que alcanza el 80% del recorrido en los primeros ~55ms.
+  static const Curve curvaEntrada = Cubic(0.16, 1.0, 0.3, 1.0);
+
+  /// Curva de cierre nítida.
+  static const Curve curvaSalida = Curves.easeInCubic;
+
+  static final Tween<Offset> tweenDerecha = Tween<Offset>(
+    begin: const Offset(1.0, 0.0),
+    end: Offset.zero,
+  );
+  static final Tween<Offset> tweenIzquierda = Tween<Offset>(
+    begin: const Offset(-1.0, 0.0),
+    end: Offset.zero,
+  );
+  static final Tween<Offset> tweenInferior = Tween<Offset>(
+    begin: const Offset(0.0, 1.0),
+    end: Offset.zero,
+  );
+
   final Widget child;
   final LadoAnclajeHorizontal ladoHorizontal;
   final double factorAnchoHorizontal;
@@ -62,8 +87,6 @@ class PanelAcopladoReproductor extends StatelessWidget {
     bool usarNavegadorRaiz = true,
   }) {
     final reducirMovimiento = MediaQuery.disableAnimationsOf(context);
-    final tamanoInicial = MediaQuery.sizeOf(context);
-    final esHorizontalInicial = tamanoInicial.width > tamanoInicial.height;
 
     return Navigator.of(context, rootNavigator: usarNavegadorRaiz).push<T>(
       PageRouteBuilder<T>(
@@ -71,12 +94,10 @@ class PanelAcopladoReproductor extends StatelessWidget {
         barrierDismissible: true,
         barrierLabel: barrierLabel,
         barrierColor: barrierColor,
-        transitionDuration: reducirMovimiento
-            ? Duration.zero
-            : const Duration(milliseconds: 220),
+        transitionDuration: reducirMovimiento ? Duration.zero : duracionEntrada,
         reverseTransitionDuration: reducirMovimiento
             ? Duration.zero
-            : const Duration(milliseconds: 240),
+            : duracionSalida,
         pageBuilder: (ctx, anim, secondaryAnim) {
           final size = MediaQuery.sizeOf(ctx);
           final esHorizontal = size.width > size.height;
@@ -93,33 +114,23 @@ class PanelAcopladoReproductor extends StatelessWidget {
         },
         transitionsBuilder: (ctx, anim, secondaryAnim, child) {
           if (reducirMovimiento) return child;
-          final curva = CurvedAnimation(
-            parent: anim,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInOutCubic,
-          );
-          final Offset origen;
-          if (esHorizontalInicial) {
-            origen = ladoHorizontal == LadoAnclajeHorizontal.derecho
-                ? const Offset(1.0, 0.0)
-                : const Offset(-1.0, 0.0);
+          // Calcula el borde activo dinámicamente para que, si se rota la pantalla
+          // con el panel abierto, cierre siempre hacia el borde al que está acoplado.
+          final size = MediaQuery.sizeOf(ctx);
+          final esHorizontal = size.width > size.height;
+          final Tween<Offset> tween;
+          if (esHorizontal) {
+            tween = ladoHorizontal == LadoAnclajeHorizontal.derecho
+                ? tweenDerecha
+                : tweenIzquierda;
           } else {
-            origen = const Offset(0.0, 1.0);
+            tween = tweenInferior;
           }
 
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: anim,
-              curve: Curves.easeOut,
-              reverseCurve: Curves.easeIn,
-            ),
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: origen,
-                end: Offset.zero,
-              ).animate(curva),
-              child: child,
-            ),
+          return TransicionDeslizamientoPanel(
+            animation: anim,
+            tween: tween,
+            child: child,
           );
         },
       ),
@@ -159,8 +170,8 @@ class PanelAcopladoReproductor extends StatelessWidget {
         : const BorderRadius.vertical(top: Radius.circular(20));
 
     final Offset offsetSombra = esHorizontal
-        ? (esDerecho ? const Offset(-6, 0) : const Offset(6, 0))
-        : const Offset(0, -6);
+        ? (esDerecho ? const Offset(-2, 0) : const Offset(2, 0))
+        : const Offset(0, -2);
 
     final contenidoPanel = SafeArea(
       left: !esHorizontal || !esDerecho,
@@ -182,7 +193,7 @@ class PanelAcopladoReproductor extends StatelessWidget {
       ),
     );
 
-    Widget construirContenedor(Color colorSuperficie) {
+    Widget construirContenedor(Color colorSuperficie, Widget? contenido) {
       return Container(
         width: anchoPanel,
         height: (esHorizontal && expandirAltoEnHorizontal)
@@ -195,18 +206,19 @@ class PanelAcopladoReproductor extends StatelessWidget {
           color: colorSuperficie,
           borderRadius: radioBorde,
           border: Border.all(
-            color: Colors.white.withValues(alpha: 0.14),
+            color: Colors.white.withValues(alpha: 0.15),
             width: 1.0,
           ),
+          // Sombra ligera de bajo coste GPU para evitar blur Gaussian pesado sobre el Surface de video
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.42),
-              blurRadius: 20,
+              color: Colors.black.withValues(alpha: 0.30),
+              blurRadius: 6,
               offset: offsetSombra,
             ),
           ],
         ),
-        child: contenidoPanel,
+        child: contenido,
       );
     }
 
@@ -232,12 +244,14 @@ class PanelAcopladoReproductor extends StatelessWidget {
               }
             : null,
         child: colorFondo != null
-            ? construirContenedor(colorFondo!)
+            ? construirContenedor(colorFondo!, contenidoPanel)
             : ValueListenableBuilder<double>(
                 valueListenable: ServicioPreferencias.opacidadPanelesNotifier,
-                builder: (context, opacidad, _) {
+                child: contenidoPanel,
+                builder: (context, opacidad, contenido) {
                   return construirContenedor(
                     ServicioPreferencias.colorFondoPanelReproductor(opacidad),
+                    contenido,
                   );
                 },
               ),
@@ -347,5 +361,69 @@ class _TiradorPanelInferior extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Transición de deslizamiento pura en GPU (`SlideTransition` sin `saveLayer`)
+/// que gestiona y libera correctamente el ciclo de vida de su [CurvedAnimation]
+/// para evitar fugas de `statusListener` y alocaciones por fotograma.
+class TransicionDeslizamientoPanel extends StatefulWidget {
+  final Animation<double> animation;
+  final Tween<Offset> tween;
+  final Widget child;
+
+  const TransicionDeslizamientoPanel({
+    super.key,
+    required this.animation,
+    required this.tween,
+    required this.child,
+  });
+
+  @override
+  State<TransicionDeslizamientoPanel> createState() =>
+      _TransicionDeslizamientoPanelState();
+}
+
+class _TransicionDeslizamientoPanelState
+    extends State<TransicionDeslizamientoPanel> {
+  late CurvedAnimation _curva;
+  late Animation<Offset> _posicion;
+
+  @override
+  void initState() {
+    super.initState();
+    _curva = CurvedAnimation(
+      parent: widget.animation,
+      curve: PanelAcopladoReproductor.curvaEntrada,
+      reverseCurve: PanelAcopladoReproductor.curvaSalida,
+    );
+    _posicion = widget.tween.animate(_curva);
+  }
+
+  @override
+  void didUpdateWidget(covariant TransicionDeslizamientoPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      _curva.dispose();
+      _curva = CurvedAnimation(
+        parent: widget.animation,
+        curve: PanelAcopladoReproductor.curvaEntrada,
+        reverseCurve: PanelAcopladoReproductor.curvaSalida,
+      );
+      _posicion = widget.tween.animate(_curva);
+    } else if (oldWidget.tween != widget.tween) {
+      _posicion = widget.tween.animate(_curva);
+    }
+  }
+
+  @override
+  void dispose() {
+    _curva.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SlideTransition(position: _posicion, child: widget.child);
   }
 }

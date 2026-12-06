@@ -37,7 +37,7 @@ class HojaPlaylistReproductor extends StatefulWidget {
   });
 
   /// Despliega la lista de reproducción desde el lateral izquierdo con
-  /// animación fluida de deslizamiento y desvanecimiento.
+  /// animación fluida de deslizamiento sin `saveLayer` (144Hz).
   static Future<void> mostrar(
     BuildContext context, {
     required List<ModeloVideo> listaVideos,
@@ -59,10 +59,10 @@ class HojaPlaylistReproductor extends StatefulWidget {
         barrierColor: Colors.transparent,
         transitionDuration: reducirMovimiento
             ? Duration.zero
-            : const Duration(milliseconds: 240),
+            : PanelAcopladoReproductor.duracionEntrada,
         reverseTransitionDuration: reducirMovimiento
             ? Duration.zero
-            : const Duration(milliseconds: 280),
+            : PanelAcopladoReproductor.duracionSalida,
         pageBuilder: (ctx, anim, secondaryAnim) {
           return Align(
             alignment: Alignment.centerLeft,
@@ -82,26 +82,10 @@ class HojaPlaylistReproductor extends StatefulWidget {
         },
         transitionsBuilder: (ctx, anim, secondaryAnim, child) {
           if (reducirMovimiento) return child;
-          final animacionCurva = CurvedAnimation(
-            parent: anim,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInOutCubic,
-          );
-          final opacidad = CurvedAnimation(
-            parent: anim,
-            curve: Curves.easeOut,
-            reverseCurve: Curves.easeOut,
-          );
-
-          return FadeTransition(
-            opacity: opacidad,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(-1.0, 0.0),
-                end: Offset.zero,
-              ).animate(animacionCurva),
-              child: child,
-            ),
+          return TransicionDeslizamientoPanel(
+            animation: anim,
+            tween: PanelAcopladoReproductor.tweenIzquierda,
+            child: child,
           );
         },
       ),
@@ -119,10 +103,12 @@ class _HojaPlaylistReproductorState extends State<HojaPlaylistReproductor> {
   final TextEditingController _controladorFiltro = TextEditingController();
   late final ScrollController _controladorScroll;
   late List<ModeloVideo> _listaVideos;
+  late List<({ModeloVideo video, int indiceReal})> _entradasFiltradas;
   late int _indiceActual;
   late CriterioOrdenVideos _criterioOrden;
   String _filtroTexto = '';
   late bool _reproduccionAutomatica;
+  Timer? _timerRefrescoMetadatos;
 
   @override
   void initState() {
@@ -135,12 +121,42 @@ class _HojaPlaylistReproductorState extends State<HojaPlaylistReproductor> {
       0,
       _listaVideos.isEmpty ? 0 : _listaVideos.length - 1,
     );
+    _recalcularEntradasFiltradas();
     _controladorScroll = ScrollController(
       initialScrollOffset: _indiceActual > 1
           ? (_indiceActual - 1) * _alturaEstimadaFila
           : 0.0,
     );
-    unawaited(_refrescarMetadatosYProgreso());
+    // Diferir I/O y refresco de metadatos hasta terminar la animación de entrada
+    // para que el deslizamiento lateral corra a 144Hz sin competencia en el UI thread.
+    _timerRefrescoMetadatos = Timer(
+      PanelAcopladoReproductor.duracionEntrada,
+      () {
+        if (mounted) {
+          unawaited(_refrescarMetadatosYProgreso());
+        }
+      },
+    );
+  }
+
+  void _recalcularEntradasFiltradas() {
+    final filtro = _filtroTexto.trim().toLowerCase();
+    if (filtro.isEmpty) {
+      _entradasFiltradas = List.generate(
+        _listaVideos.length,
+        (i) => (video: _listaVideos[i], indiceReal: i),
+        growable: false,
+      );
+      return;
+    }
+    final resultado = <({ModeloVideo video, int indiceReal})>[];
+    for (var i = 0; i < _listaVideos.length; i++) {
+      final v = _listaVideos[i];
+      if (v.nombreSinExtension.toLowerCase().contains(filtro)) {
+        resultado.add((video: v, indiceReal: i));
+      }
+    }
+    _entradasFiltradas = resultado;
   }
 
   Future<void> _mostrarSelectorOrden() async {
@@ -165,6 +181,7 @@ class _HojaPlaylistReproductorState extends State<HojaPlaylistReproductor> {
     setState(() {
       _criterioOrden = seleccionado;
       _indiceActual = nuevoIndice >= 0 ? nuevoIndice : 0;
+      _recalcularEntradasFiltradas();
     });
     widget.alCambiarCriterioOrden?.call(seleccionado);
   }
@@ -204,6 +221,7 @@ class _HojaPlaylistReproductorState extends State<HojaPlaylistReproductor> {
 
   @override
   void dispose() {
+    _timerRefrescoMetadatos?.cancel();
     _controladorFiltro.dispose();
     _controladorScroll.dispose();
     super.dispose();
@@ -217,11 +235,7 @@ class _HojaPlaylistReproductorState extends State<HojaPlaylistReproductor> {
         ? (tamano.width * 0.44).clamp(300.0, 380.0)
         : (tamano.width * 0.82).clamp(280.0, 360.0);
 
-    final filtro = _filtroTexto.trim().toLowerCase();
-    final listaFiltrada = _listaVideos.where((v) {
-      if (filtro.isEmpty) return true;
-      return v.nombreSinExtension.toLowerCase().contains(filtro);
-    }).toList();
+    final listaFiltrada = _entradasFiltradas;
 
     return Material(
       color: Colors.transparent,
@@ -252,8 +266,8 @@ class _HojaPlaylistReproductorState extends State<HojaPlaylistReproductor> {
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.28),
-                    blurRadius: 16,
-                    offset: const Offset(4, 0),
+                    blurRadius: 6,
+                    offset: const Offset(2, 0),
                   ),
                 ],
               ),
@@ -287,8 +301,10 @@ class _HojaPlaylistReproductorState extends State<HojaPlaylistReproductor> {
                         Expanded(
                           child: _BuscadorHojaPlaylist(
                             controlador: _controladorFiltro,
-                            alCambiar: (val) =>
-                                setState(() => _filtroTexto = val),
+                            alCambiar: (val) => setState(() {
+                              _filtroTexto = val;
+                              _recalcularEntradasFiltradas();
+                            }),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -323,14 +339,16 @@ class _HojaPlaylistReproductorState extends State<HojaPlaylistReproductor> {
                             horizontal: 10,
                             vertical: 8,
                           ),
-                          cacheExtent: 320,
+                          cacheExtent: 180,
+                          addAutomaticKeepAlives: false,
                           physics: const BouncingScrollPhysics(
                             parent: AlwaysScrollableScrollPhysics(),
                           ),
                           itemCount: listaFiltrada.length,
                           itemBuilder: (context, index) {
-                            final video = listaFiltrada[index];
-                            final indiceReal = _listaVideos.indexOf(video);
+                            final entrada = listaFiltrada[index];
+                            final video = entrada.video;
+                            final indiceReal = entrada.indiceReal;
                             final esActual = indiceReal == _indiceActual;
 
                             return RepaintBoundary(

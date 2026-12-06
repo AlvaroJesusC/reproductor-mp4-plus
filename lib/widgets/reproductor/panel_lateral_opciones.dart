@@ -106,17 +106,24 @@ class PanelLateralOpciones extends StatelessWidget {
             color: Colors.white.withValues(alpha: 0.10),
           ),
           if (esHorizontal)
-            Expanded(child: _construirListaOpciones(context))
+            Expanded(
+              child: _construirListaOpciones(context, shrinkWrap: false),
+            )
           else
-            Flexible(child: _construirListaOpciones(context)),
+            Flexible(
+              child: _construirListaOpciones(context, shrinkWrap: true),
+            ),
         ],
       ),
     );
   }
 
-  Widget _construirListaOpciones(BuildContext context) {
+  Widget _construirListaOpciones(
+    BuildContext context, {
+    required bool shrinkWrap,
+  }) {
     return ListView(
-      shrinkWrap: true,
+      shrinkWrap: shrinkWrap,
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),

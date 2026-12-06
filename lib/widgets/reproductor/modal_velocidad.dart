@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../constantes/colores_app.dart';
 import '../../servicios/servicio_preferencias.dart';
+import 'panel_acoplado_reproductor.dart';
 
 /// Panel lateral con rueda de selección cinemática para la velocidad de reproducción.
 ///
@@ -69,10 +70,10 @@ class ModalVelocidad extends StatefulWidget {
         barrierColor: Colors.transparent,
         transitionDuration: reducirMovimiento
             ? Duration.zero
-            : const Duration(milliseconds: 220),
+            : PanelAcopladoReproductor.duracionEntrada,
         reverseTransitionDuration: reducirMovimiento
             ? Duration.zero
-            : const Duration(milliseconds: 260),
+            : PanelAcopladoReproductor.duracionSalida,
         pageBuilder: (ctx, anim, secondaryAnim) {
           return Align(
             alignment: Alignment.centerRight,
@@ -86,16 +87,9 @@ class ModalVelocidad extends StatefulWidget {
         },
         transitionsBuilder: (ctx, anim, secondaryAnim, child) {
           if (reducirMovimiento) return child;
-          final animacionCurva = CurvedAnimation(
-            parent: anim,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInOutCubic,
-          );
-          return SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(1.0, 0.0),
-              end: Offset.zero,
-            ).animate(animacionCurva),
+          return TransicionDeslizamientoPanel(
+            animation: anim,
+            tween: PanelAcopladoReproductor.tweenDerecha,
             child: child,
           );
         },
@@ -222,8 +216,8 @@ class _ModalVelocidadState extends State<ModalVelocidad> {
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.28),
-                  blurRadius: 16,
-                  offset: const Offset(-4, 0),
+                  blurRadius: 6,
+                  offset: const Offset(-2, 0),
                 ),
               ],
             ),

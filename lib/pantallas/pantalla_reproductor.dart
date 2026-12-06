@@ -207,12 +207,18 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   Timer? _temporizadorAutoplay;
   ModeloVideo? _siguienteVideoAutoplay;
 
-  // Estado de interfaz
-  bool _mostrarControles = true;
+  // Estado de interfaz (aislado en ValueNotifier para evitar setState global al mostrar/ocultar HUD)
+  final ValueNotifier<bool> _mostrarControlesNotifier = ValueNotifier<bool>(
+    true,
+  );
+  bool get _mostrarControles => _mostrarControlesNotifier.value;
+  set _mostrarControles(bool valor) => _mostrarControlesNotifier.value = valor;
   bool _pantallaBloqueada = false;
   bool _mostrarBotonDesbloqueo = false;
   Timer? _temporizadorOcultarControles;
   Timer? _temporizadorOcultarBotonDesbloqueo;
+  Timer? _temporizadorSincronizarBarras;
+  Timer? _temporizadorRefrescoPistasModal;
   bool _estaEnHorizontal = false;
 
   // Opciones de reproducción
@@ -224,6 +230,12 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   final ValueNotifier<bool> _velocidadRapida2xActiva = ValueNotifier<bool>(false);
   final ValueNotifier<double> _velocidadRapidaDestino = ValueNotifier<double>(2.0);
   double _velocidadPreviaAlMantener = 1.0;
+
+  // Listenable combinado único para evitar recrear Listenable.merge en cada build()
+  late final Listenable _visibilidadControlesListenable = Listenable.merge([
+    _mostrarControlesNotifier,
+    _velocidadRapida2xActiva,
+  ]);
 
   // Sincronización y retardo
   double _desfaseSubtitulosSegundos = 0.0;
@@ -317,15 +329,13 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       _temporizadorPausaSegundoPlano?.cancel();
       _temporizadorPausaSegundoPlano = null;
 
-      setState(() {
-        if (status == PiPStatus.enabled) {
-          _mostrarControles = false;
-        } else {
-          // Al expandir de PiP al reproductor completo, continuar reproduciendo fluidamente
-          _mostrarControles = true;
-          _reiniciarTemporizadorOcultarControles();
-        }
-      });
+      if (status == PiPStatus.enabled) {
+        _mostrarControles = false;
+      } else {
+        // Al expandir de PiP al reproductor completo, continuar reproduciendo fluidamente
+        _mostrarControles = true;
+        _reiniciarTemporizadorOcultarControles();
+      }
       _sincronizarModoBarrasSistema();
     });
 
@@ -1445,9 +1455,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     if (_mostrarControles && !_pantallaBloqueada && !_estaSaliendo) {
       _temporizadorOcultarControles = Timer(const Duration(seconds: 4), () {
         if (mounted && !_estaSaliendo) {
-          setState(() {
-            _mostrarControles = false;
-          });
+          _mostrarControles = false;
           _sincronizarModoBarrasSistema();
         }
       });
@@ -1459,6 +1467,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   /// Si los controles son visibles, muestra ambas barras del sistema (hora, batería y navegación).
   /// Si los controles se ocultan, entra en inmersión total ocultando ambas barras.
   void _sincronizarModoBarrasSistema() {
+    _temporizadorSincronizarBarras?.cancel();
     if (_estaSaliendo || ServicioPipNativo.estaEnPip) return;
 
     if (_mostrarControles && !_pantallaBloqueada) {
@@ -1517,9 +1526,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
 
   void _alternarVisibilidadControles() {
     if (_estaSaliendo || _pantallaBloqueada) return;
-    setState(() {
-      _mostrarControles = !_mostrarControles;
-    });
+    _mostrarControles = !_mostrarControles;
     _sincronizarModoBarrasSistema();
     if (_mostrarControles) {
       _sincronizarEstadoInterfaz();
@@ -1880,13 +1887,26 @@ class _PantallaReproductorState extends State<PantallaReproductor>
 
   /// Oculta el HUD central de controles antes de desplegar un panel acoplado
   /// para evitar superposición visual sobre el video.
+  ///
+  /// Difiere el cambio de `SystemUiMode` unos ~170ms para evitar que Android
+  /// dispare un relayout de `WindowInsets` justo en mitad de la animación
+  /// deslizante de 150ms del panel lateral.
   void _ocultarControlesParaPanel() {
     _temporizadorOcultarControles?.cancel();
-    if (_mostrarControles) {
-      setState(() {
+    final habiaTimerBarras = _temporizadorSincronizarBarras?.isActive ?? false;
+    if (_mostrarControles || habiaTimerBarras) {
+      if (_mostrarControles) {
         _mostrarControles = false;
-      });
-      _sincronizarModoBarrasSistema();
+      }
+      _temporizadorSincronizarBarras?.cancel();
+      _temporizadorSincronizarBarras = Timer(
+        const Duration(milliseconds: 170),
+        () {
+          if (mounted && !_estaSaliendo && !_mostrarControles) {
+            _sincronizarModoBarrasSistema();
+          }
+        },
+      );
     }
   }
 
@@ -1894,8 +1914,28 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   /// HUD central mientras está abierto para evitar superposición visual.
   void _mostrarModalPistas() {
     if (!_estaInicializado || _estaSaliendo) return;
-    unawaited(_cargarPistasDesdeMotor());
     _ocultarControlesParaPanel();
+
+    final estadoActual = _estadoPistasNotifier.value;
+    final yaTienePistas =
+        estadoActual.pistasAudio.isNotEmpty ||
+        estadoActual.pistasSubtitulos.isNotEmpty;
+    if (yaTienePistas) {
+      // Si ya tenemos pistas en memoria, diferir el refresco IPC con libmpv
+      // hasta que termine la animación de entrada del panel (160ms).
+      final idCargaObjetivo = _idCargaVideo;
+      _temporizadorRefrescoPistasModal?.cancel();
+      _temporizadorRefrescoPistasModal = Timer(
+        const Duration(milliseconds: 160),
+        () {
+          if (mounted && !_estaSaliendo && idCargaObjetivo == _idCargaVideo) {
+            unawaited(_cargarPistasDesdeMotor());
+          }
+        },
+      );
+    } else {
+      unawaited(_cargarPistasDesdeMotor());
+    }
 
     unawaited(
       ModalPistasAudioSubtitulos.mostrar(
@@ -2110,9 +2150,9 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     // sin forzar ningún giro, mostrando simplemente los controles de nuevo.
 
     if (!mounted) return;
+    _mostrarControles = !nuevoEstadoBloqueado;
     setState(() {
       _pantallaBloqueada = nuevoEstadoBloqueado;
-      _mostrarControles = !nuevoEstadoBloqueado;
       _mostrarBotonDesbloqueo = nuevoEstadoBloqueado;
     });
     _sincronizarModoBarrasSistema();
@@ -2602,9 +2642,9 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     final siguiente = _playlist[_indiceActual + 1];
     _siguienteVideoAutoplay = siguiente;
     _segundosRestantesAutoplayNotifier.value = 5;
+    _mostrarControles = false;
     setState(() {
       _mostrandoCuentaRegresivaAutoplay = true;
-      _mostrarControles = false;
     });
 
     _temporizadorAutoplay = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -2685,6 +2725,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _capituloSaltarNotifier.value = null;
     _pistasConsultadasTrasDuracion = false;
     _temporizadorReintentoPistas?.cancel();
+    _temporizadorRefrescoPistasModal?.cancel();
     _estadoPistasNotifier.value = const EstadoPistasReproductor(cargando: true);
     _controladorVistaPrevia.actualizarCapitulos(const []);
     setState(() {
@@ -3176,6 +3217,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _temporizadorOcultarControles?.cancel();
     _temporizadorOcultarOSD?.cancel();
     _temporizadorOcultarBotonDesbloqueo?.cancel();
+    _temporizadorSincronizarBarras?.cancel();
+    _temporizadorRefrescoPistasModal?.cancel();
     _temporizadorApagadoTimer?.cancel();
     _temporizadorAutoplay?.cancel();
     _temporizadorReintentoPistas?.cancel();
@@ -3199,6 +3242,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _alFinalizarPulsacionLarga();
     _velocidadRapida2xActiva.dispose();
     _velocidadRapidaDestino.dispose();
+    _mostrarControlesNotifier.dispose();
     _estadoProgreso.dispose();
     _estadoReproduccion.dispose();
     _segundosRestantesAutoplayNotifier.dispose();
@@ -3459,19 +3503,20 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                   },
                 ),
 
-                // 3. Controles cinemáticos con desvanecimiento fluido (Curves.easeInOut)
+                // 3. Controles cinemáticos con desvanecimiento fluido y aislado del árbol principal
                 RepaintBoundary(
-                  child: ValueListenableBuilder<bool>(
-                    valueListenable: _velocidadRapida2xActiva,
-                    builder: (context, velocidad2x, child) {
-                      final visible = _mostrarControles &&
+                  child: ListenableBuilder(
+                    listenable: _visibilidadControlesListenable,
+                    builder: (context, child) {
+                      final visible =
+                          _mostrarControlesNotifier.value &&
                           !_pantallaBloqueada &&
-                          !velocidad2x &&
+                          !_velocidadRapida2xActiva.value &&
                           _estaInicializado;
                       return AnimatedOpacity(
                         opacity: visible ? 1.0 : 0.0,
-                        duration: const Duration(milliseconds: 250),
-                        curve: Curves.easeInOut,
+                        duration: const Duration(milliseconds: 160),
+                        curve: Curves.easeOut,
                         child: IgnorePointer(
                           ignoring: !visible,
                           child: child,
@@ -3570,11 +3615,16 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                 if (_estaInicializado &&
                     !_pantallaBloqueada &&
                     !_mostrandoCuentaRegresivaAutoplay)
-                  BotonSaltarCapitulo(
-                    capituloSaltarNotifier: _capituloSaltarNotifier,
-                    velocidad2xNotifier: _velocidadRapida2xActiva,
-                    controlesVisibles: _mostrarControles,
-                    alSaltar: _ejecutarSaltoCapituloEspecial,
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _mostrarControlesNotifier,
+                    builder: (context, controlesVisibles, _) {
+                      return BotonSaltarCapitulo(
+                        capituloSaltarNotifier: _capituloSaltarNotifier,
+                        velocidad2xNotifier: _velocidadRapida2xActiva,
+                        controlesVisibles: controlesVisibles,
+                        alSaltar: _ejecutarSaltoCapituloEspecial,
+                      );
+                    },
                   ),
 
                 // 4. Pastilla flotante de velocidad 2x rápida estilo YouTube (aislada con ValueListenableBuilder)

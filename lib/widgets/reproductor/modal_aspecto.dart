@@ -85,17 +85,17 @@ class _ModalAspectoState extends State<ModalAspecto> {
             color: Colors.white.withValues(alpha: 0.10),
           ),
           if (esHorizontal)
-            Expanded(child: _construirListaOpciones())
+            Expanded(child: _construirListaOpciones(shrinkWrap: false))
           else
-            Flexible(child: _construirListaOpciones()),
+            Flexible(child: _construirListaOpciones(shrinkWrap: true)),
         ],
       ),
     );
   }
 
-  Widget _construirListaOpciones() {
+  Widget _construirListaOpciones({required bool shrinkWrap}) {
     return ListView.builder(
-      shrinkWrap: true,
+      shrinkWrap: shrinkWrap,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),

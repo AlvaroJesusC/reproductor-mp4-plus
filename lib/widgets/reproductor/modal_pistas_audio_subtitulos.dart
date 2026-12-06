@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_pista_media.dart';
 import '../../servicios/servicio_preferencias.dart';
+import 'panel_acoplado_reproductor.dart';
 
 /// Panel adaptativo y reactivo para seleccionar pistas de audio y subtítulos.
 ///
@@ -48,8 +49,6 @@ class ModalPistasAudioSubtitulos extends StatefulWidget {
     int pestanaInicial = 0,
   }) {
     final reducirMovimiento = MediaQuery.disableAnimationsOf(context);
-    final tamanoInicial = MediaQuery.sizeOf(context);
-    final esHorizontalInicial = tamanoInicial.width > tamanoInicial.height;
 
     return Navigator.of(context, rootNavigator: true).push<void>(
       PageRouteBuilder<void>(
@@ -59,10 +58,10 @@ class ModalPistasAudioSubtitulos extends StatefulWidget {
         barrierColor: Colors.black.withValues(alpha: 0.18),
         transitionDuration: reducirMovimiento
             ? Duration.zero
-            : const Duration(milliseconds: 220),
+            : PanelAcopladoReproductor.duracionEntrada,
         reverseTransitionDuration: reducirMovimiento
             ? Duration.zero
-            : const Duration(milliseconds: 240),
+            : PanelAcopladoReproductor.duracionSalida,
         pageBuilder: (ctx, anim, secondaryAnim) {
           final size = MediaQuery.sizeOf(ctx);
           final esHorizontal = size.width > size.height;
@@ -85,27 +84,14 @@ class ModalPistasAudioSubtitulos extends StatefulWidget {
         },
         transitionsBuilder: (ctx, anim, secondaryAnim, child) {
           if (reducirMovimiento) return child;
-          final curva = CurvedAnimation(
-            parent: anim,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInOutCubic,
-          );
-          final origen = esHorizontalInicial
-              ? const Offset(1.0, 0.0)
-              : const Offset(0.0, 1.0);
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: anim,
-              curve: Curves.easeOut,
-              reverseCurve: Curves.easeIn,
-            ),
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: origen,
-                end: Offset.zero,
-              ).animate(curva),
-              child: child,
-            ),
+          final size = MediaQuery.sizeOf(ctx);
+          final esHorizontal = size.width > size.height;
+          return TransicionDeslizamientoPanel(
+            animation: anim,
+            tween: esHorizontal
+                ? PanelAcopladoReproductor.tweenDerecha
+                : PanelAcopladoReproductor.tweenInferior,
+            child: child,
           );
         },
       ),
@@ -212,11 +198,11 @@ class _ModalPistasAudioSubtitulosState
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.45),
-                    blurRadius: 20,
+                    color: Colors.black.withValues(alpha: 0.30),
+                    blurRadius: 6,
                     offset: esHorizontal
-                        ? const Offset(-6, 0)
-                        : const Offset(0, -6),
+                        ? const Offset(-2, 0)
+                        : const Offset(0, -2),
                   ),
                 ],
               ),
@@ -259,11 +245,17 @@ class _ModalPistasAudioSubtitulosState
                     ),
                     if (esHorizontal)
                       Expanded(
-                        child: _construirContenidoPestana(estado),
+                        child: _construirContenidoPestana(
+                          estado,
+                          shrinkWrap: false,
+                        ),
                       )
                     else
                       Flexible(
-                        child: _construirContenidoPestana(estado),
+                        child: _construirContenidoPestana(
+                          estado,
+                          shrinkWrap: true,
+                        ),
                       ),
                     if (widget.alAbrirSincronizacion != null ||
                         (_indicePestana == 1 &&
@@ -300,16 +292,21 @@ class _ModalPistasAudioSubtitulosState
     );
   }
 
-  Widget _construirContenidoPestana(EstadoPistasReproductor estado) {
+  Widget _construirContenidoPestana(
+    EstadoPistasReproductor estado, {
+    required bool shrinkWrap,
+  }) {
     if (_indicePestana == 0) {
       return _ListaPistasAudio(
         estado: estado,
+        shrinkWrap: shrinkWrap,
         alSeleccionarAudio: _seleccionarAudio,
         alRecargar: widget.alRecargarPistas != null ? _ejecutarRecarga : null,
       );
     }
     return _ListaPistasSubtitulos(
       estado: estado,
+      shrinkWrap: shrinkWrap,
       alSeleccionarSubtitulo: _seleccionarSubtitulo,
       alRecargar: widget.alRecargarPistas != null ? _ejecutarRecarga : null,
     );
@@ -577,11 +574,13 @@ class _BotonSegmentoPista extends StatelessWidget {
 
 class _ListaPistasAudio extends StatelessWidget {
   final EstadoPistasReproductor estado;
+  final bool shrinkWrap;
   final ValueChanged<PistaMedia?> alSeleccionarAudio;
   final VoidCallback? alRecargar;
 
   const _ListaPistasAudio({
     required this.estado,
+    required this.shrinkWrap,
     required this.alSeleccionarAudio,
     this.alRecargar,
   });
@@ -605,7 +604,7 @@ class _ListaPistasAudio extends StatelessWidget {
     // Lista de pistas reales + opción discreta al final para silenciar audio
     final totalItems = audios.length + 1;
     return ListView.builder(
-      shrinkWrap: true,
+      shrinkWrap: shrinkWrap,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
@@ -641,11 +640,13 @@ class _ListaPistasAudio extends StatelessWidget {
 
 class _ListaPistasSubtitulos extends StatelessWidget {
   final EstadoPistasReproductor estado;
+  final bool shrinkWrap;
   final ValueChanged<PistaMedia?> alSeleccionarSubtitulo;
   final VoidCallback? alRecargar;
 
   const _ListaPistasSubtitulos({
     required this.estado,
+    required this.shrinkWrap,
     required this.alSeleccionarSubtitulo,
     this.alRecargar,
   });
@@ -656,7 +657,7 @@ class _ListaPistasSubtitulos extends StatelessWidget {
     final subtitulosDesactivados = !estado.tieneSubtituloActivo;
 
     return ListView.builder(
-      shrinkWrap: true,
+      shrinkWrap: shrinkWrap,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),

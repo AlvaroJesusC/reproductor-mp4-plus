@@ -114,9 +114,21 @@ class _ModalCapitulosState extends State<ModalCapitulos> {
             const Flexible(child: _EstadoVacioCapitulos())
           else ...[
             if (esHorizontal)
-              Expanded(child: _construirListaCapitulos(capitulos, indiceActual))
+              Expanded(
+                child: _construirListaCapitulos(
+                  capitulos,
+                  indiceActual,
+                  shrinkWrap: false,
+                ),
+              )
             else
-              Flexible(child: _construirListaCapitulos(capitulos, indiceActual)),
+              Flexible(
+                child: _construirListaCapitulos(
+                  capitulos,
+                  indiceActual,
+                  shrinkWrap: true,
+                ),
+              ),
             Divider(
               height: 1,
               thickness: 0.8,
@@ -144,11 +156,12 @@ class _ModalCapitulosState extends State<ModalCapitulos> {
 
   Widget _construirListaCapitulos(
     List<CapituloVideo> capitulos,
-    int indiceActual,
-  ) {
+    int indiceActual, {
+    required bool shrinkWrap,
+  }) {
     return ListView.builder(
       controller: _controladorScroll,
-      shrinkWrap: true,
+      shrinkWrap: shrinkWrap,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
