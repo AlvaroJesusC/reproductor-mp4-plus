@@ -12,11 +12,13 @@ import 'panel_acoplado_reproductor.dart';
 /// - En vertical: se acopla como hoja compacta inferior para dejar despejado el video.
 class PanelLateralOpciones extends StatelessWidget {
   final double velocidadActual;
+  final double boostAudioActual;
   final bool esPantallaCompletaHorizontal;
   final bool zoomActivo;
   final VoidCallback? alRestablecerZoom;
   final VoidCallback? alActivarPipNativo;
   final VoidCallback alMostrarModalVelocidad;
+  final VoidCallback? alMostrarAmplificadorAudio;
   final VoidCallback? alMostrarSincronizacion;
   final VoidCallback? alMostrarInfoVideo;
   final VoidCallback alAlternarOrientacion;
@@ -28,11 +30,13 @@ class PanelLateralOpciones extends StatelessWidget {
   const PanelLateralOpciones({
     super.key,
     required this.velocidadActual,
+    this.boostAudioActual = 1.0,
     required this.esPantallaCompletaHorizontal,
     this.zoomActivo = false,
     this.alRestablecerZoom,
     this.alActivarPipNativo,
     required this.alMostrarModalVelocidad,
+    this.alMostrarAmplificadorAudio,
     this.alMostrarSincronizacion,
     this.alMostrarInfoVideo,
     required this.alAlternarOrientacion,
@@ -46,11 +50,13 @@ class PanelLateralOpciones extends StatelessWidget {
   static Future<void> mostrar(
     BuildContext context, {
     required double velocidadActual,
+    double boostAudioActual = 1.0,
     required bool esPantallaCompletaHorizontal,
     bool zoomActivo = false,
     VoidCallback? alRestablecerZoom,
     VoidCallback? alActivarPipNativo,
     required VoidCallback alMostrarModalVelocidad,
+    VoidCallback? alMostrarAmplificadorAudio,
     VoidCallback? alMostrarSincronizacion,
     VoidCallback? alMostrarInfoVideo,
     required VoidCallback alAlternarOrientacion,
@@ -66,11 +72,13 @@ class PanelLateralOpciones extends StatelessWidget {
       barrierColor: Colors.transparent,
       builder: (_) => PanelLateralOpciones(
         velocidadActual: velocidadActual,
+        boostAudioActual: boostAudioActual,
         esPantallaCompletaHorizontal: esPantallaCompletaHorizontal,
         zoomActivo: zoomActivo,
         alRestablecerZoom: alRestablecerZoom,
         alActivarPipNativo: alActivarPipNativo,
         alMostrarModalVelocidad: alMostrarModalVelocidad,
+        alMostrarAmplificadorAudio: alMostrarAmplificadorAudio,
         alMostrarSincronizacion: alMostrarSincronizacion,
         alMostrarInfoVideo: alMostrarInfoVideo,
         alAlternarOrientacion: alAlternarOrientacion,
@@ -151,6 +159,23 @@ class PanelLateralOpciones extends StatelessWidget {
             alMostrarModalVelocidad();
           },
         ),
+        if (alMostrarAmplificadorAudio != null)
+          _ElementoOpcionPanel(
+            icono: Icons.graphic_eq_rounded,
+            colorIcono: boostAudioActual > 1.005
+                ? ColoresApp.acentoBoost
+                : Colors.white,
+            titulo: 'Amplificador de Audio',
+            subtitulo: '${(boostAudioActual * 100).round().clamp(100, 200)}%',
+            colorSubtitulo: boostAudioActual > 1.005
+                ? ColoresApp.acentoBoost
+                : null,
+            alPresionar: () {
+              unawaited(HapticFeedback.selectionClick());
+              Navigator.of(context).pop();
+              alMostrarAmplificadorAudio?.call();
+            },
+          ),
         if (alMostrarModalCapitulos != null)
           _ElementoOpcionPanel(
             icono: Icons.bookmarks_rounded,
@@ -244,6 +269,7 @@ class _ElementoOpcionPanel extends StatelessWidget {
   final Color colorIcono;
   final String titulo;
   final String? subtitulo;
+  final Color? colorSubtitulo;
   final VoidCallback alPresionar;
 
   const _ElementoOpcionPanel({
@@ -251,6 +277,7 @@ class _ElementoOpcionPanel extends StatelessWidget {
     required this.colorIcono,
     required this.titulo,
     this.subtitulo,
+    this.colorSubtitulo,
     required this.alPresionar,
   });
 
@@ -297,11 +324,11 @@ class _ElementoOpcionPanel extends StatelessWidget {
                       ),
                       child: Text(
                         subtitulo!,
-                        style: const TextStyle(
-                          color: ColoresApp.acentoPrimario,
+                        style: TextStyle(
+                          color: colorSubtitulo ?? ColoresApp.acentoPrimario,
                           fontSize: 11.5,
                           fontWeight: FontWeight.bold,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),

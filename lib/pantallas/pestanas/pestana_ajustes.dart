@@ -1,0 +1,436 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+import '../../constantes/colores_app.dart';
+import '../../modelos/modelo_orden_videos.dart';
+import '../../servicios/servicio_preferencias.dart';
+
+/// Pestaña dedicada de Ajustes en la barra de navegación inferior.
+/// Centraliza la configuración del reproductor, la biblioteca y las actualizaciones.
+class PestanaAjustes extends StatefulWidget {
+  final VoidCallback alElegirOrdenPredeterminado;
+  final VoidCallback alCalibrarOpacidadPaneles;
+  final VoidCallback alBuscarActualizaciones;
+
+  const PestanaAjustes({
+    super.key,
+    required this.alElegirOrdenPredeterminado,
+    required this.alCalibrarOpacidadPaneles,
+    required this.alBuscarActualizaciones,
+  });
+
+  @override
+  State<PestanaAjustes> createState() => PestanaAjustesState();
+}
+
+class PestanaAjustesState extends State<PestanaAjustes>
+    with AutomaticKeepAliveClientMixin {
+  final ScrollController _controladorScroll = ScrollController();
+  String? _versionApp;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_cargarVersionApp());
+  }
+
+  Future<void> _cargarVersionApp() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (!mounted) return;
+      if (info.version.isNotEmpty) {
+        setState(() {
+          _versionApp = info.version;
+        });
+      }
+    } catch (_) {}
+  }
+
+  /// Desplaza suavemente la lista de ajustes al inicio al tocar la pestaña activa.
+  void irAlInicio() {
+    if (_controladorScroll.hasClients && _controladorScroll.offset > 0) {
+      unawaited(
+        _controladorScroll.animateTo(
+          0,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controladorScroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+
+    return ListView(
+      controller: _controladorScroll,
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 88),
+      children: [
+        const _EncabezadoSeccionAjustes(titulo: 'Reproductor'),
+        const SizedBox(height: 8),
+        _TarjetaGrupoAjustes(
+          children: [
+            ValueListenableBuilder<bool>(
+              valueListenable: ServicioPreferencias.carruselMasVideosNotifier,
+              builder: (context, activo, _) {
+                return _FilaInterruptorAjuste(
+                  icono: Icons.view_carousel_rounded,
+                  titulo: 'Carrusel "Más videos"',
+                  subtitulo:
+                      'Abre un carrusel compacto al deslizar desde abajo hacia arriba o al tocar el botón de lista de videos en el reproductor',
+                  valor: activo,
+                  alCambiar: (nuevoValor) {
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(
+                      ServicioPreferencias.guardarCarruselMasVideos(nuevoValor),
+                    );
+                  },
+                );
+              },
+            ),
+            const _DivisorAjustes(),
+            ValueListenableBuilder<double>(
+              valueListenable: ServicioPreferencias.opacidadPanelesNotifier,
+              builder: (context, opacidad, _) {
+                final porcentaje = (opacidad * 100).round();
+                return _FilaAccionAjuste(
+                  icono: Icons.opacity_rounded,
+                  titulo: 'Opacidad de paneles',
+                  subtitulo:
+                      'Calibra la transparencia de opciones, playlist y carrusel sobre el video',
+                  etiquetaValor: '$porcentaje%',
+                  alPresionar: () {
+                    unawaited(HapticFeedback.selectionClick());
+                    widget.alCalibrarOpacidadPaneles();
+                  },
+                );
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const _EncabezadoSeccionAjustes(titulo: 'Biblioteca'),
+        const SizedBox(height: 8),
+        _TarjetaGrupoAjustes(
+          children: [
+            ValueListenableBuilder<CriterioOrdenVideos>(
+              valueListenable: ServicioPreferencias.criterioOrdenNotifier,
+              builder: (context, criterio, _) {
+                return _FilaAccionAjuste(
+                  icono: Icons.sort_rounded,
+                  titulo: 'Orden predeterminado',
+                  subtitulo: criterio.etiqueta,
+                  alPresionar: () {
+                    unawaited(HapticFeedback.selectionClick());
+                    widget.alElegirOrdenPredeterminado();
+                  },
+                );
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const _EncabezadoSeccionAjustes(titulo: 'Aplicación'),
+        const SizedBox(height: 8),
+        _TarjetaGrupoAjustes(
+          children: [
+            _FilaAccionAjuste(
+              icono: Icons.system_update_rounded,
+              titulo: 'Buscar actualizaciones',
+              subtitulo: _versionApp != null
+                  ? 'Versión instalada v$_versionApp · GitHub Releases'
+                  : 'Comprobar si hay una nueva versión disponible',
+              alPresionar: () {
+                unawaited(HapticFeedback.selectionClick());
+                widget.alBuscarActualizaciones();
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _EncabezadoSeccionAjustes extends StatelessWidget {
+  final String titulo;
+
+  const _EncabezadoSeccionAjustes({required this.titulo});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 4),
+      child: Text(
+        titulo.toUpperCase(),
+        style: const TextStyle(
+          color: ColoresApp.textoSecundario,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.1,
+        ),
+      ),
+    );
+  }
+}
+
+class _TarjetaGrupoAjustes extends StatelessWidget {
+  final List<Widget> children;
+
+  const _TarjetaGrupoAjustes({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: ColoresApp.fondoTarjeta,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: ColoresApp.bordeSutil, width: 1),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: children,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DivisorAjustes extends StatelessWidget {
+  const _DivisorAjustes();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Divider(
+      height: 1,
+      thickness: 0.8,
+      indent: 58,
+      endIndent: 14,
+      color: ColoresApp.bordeSutil,
+    );
+  }
+}
+
+class _IconoAjuste extends StatelessWidget {
+  final IconData icono;
+
+  const _IconoAjuste({required this.icono});
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: ColoresApp.acentoPrimario.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: SizedBox(
+        width: 36,
+        height: 36,
+        child: Icon(
+          icono,
+          color: ColoresApp.acentoPrimario,
+          size: 20,
+        ),
+      ),
+    );
+  }
+}
+
+class _FilaInterruptorAjuste extends StatelessWidget {
+  final IconData icono;
+  final String titulo;
+  final String subtitulo;
+  final bool valor;
+  final ValueChanged<bool> alCambiar;
+
+  const _FilaInterruptorAjuste({
+    required this.icono,
+    required this.titulo,
+    required this.subtitulo,
+    required this.valor,
+    required this.alCambiar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      toggled: valor,
+      label: titulo,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => alCambiar(!valor),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 10, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                _IconoAjuste(icono: icono),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        titulo,
+                        style: const TextStyle(
+                          color: ColoresApp.textoPrincipal,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitulo,
+                        style: const TextStyle(
+                          color: ColoresApp.textoSecundario,
+                          fontSize: 12,
+                          height: 1.32,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Switch(
+                  value: valor,
+                  activeThumbColor: ColoresApp.acentoPrimario,
+                  activeTrackColor: ColoresApp.acentoPrimario.withValues(
+                    alpha: 0.35,
+                  ),
+                  inactiveThumbColor: ColoresApp.textoSecundario,
+                  inactiveTrackColor: ColoresApp.fondoSecundario,
+                  onChanged: alCambiar,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FilaAccionAjuste extends StatelessWidget {
+  final IconData icono;
+  final String titulo;
+  final String subtitulo;
+  final String? etiquetaValor;
+  final VoidCallback alPresionar;
+
+  const _FilaAccionAjuste({
+    required this.icono,
+    required this.titulo,
+    required this.subtitulo,
+    this.etiquetaValor,
+    required this.alPresionar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: titulo,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: alPresionar,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 58),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 12, 12),
+              child: Row(
+                children: [
+                  _IconoAjuste(icono: icono),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          titulo,
+                          style: const TextStyle(
+                            color: ColoresApp.textoPrincipal,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitulo,
+                          style: const TextStyle(
+                            color: ColoresApp.textoSecundario,
+                            fontSize: 12,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (etiquetaValor != null) ...[
+                    const SizedBox(width: 8),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: ColoresApp.acentoPrimario.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: ColoresApp.acentoPrimario.withValues(
+                            alpha: 0.4,
+                          ),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        child: Text(
+                          etiquetaValor!,
+                          style: const TextStyle(
+                            color: ColoresApp.textoPrincipal,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: ColoresApp.textoAtenuado,
+                    size: 20,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

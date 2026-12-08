@@ -72,6 +72,7 @@ class ServicioPreferencias {
     _ultimaEscrituraProgreso = null;
     criterioOrdenNotifier.value = CriterioOrdenVideos.nombreAsc;
     opacidadPanelesNotifier.value = opacidadPanelesPorDefecto;
+    carruselMasVideosNotifier.value = false;
   }
 
   static Future<SharedPreferences> _obtenerInstancia() async {
@@ -574,5 +575,47 @@ class ServicioPreferencias {
       opacidadPanelesNotifier.value = valor;
     }
     return valor;
+  }
+
+  // ===================== AMPLIFICADOR DE AUDIO (BOOST >100%) =====================
+  static const String _prefClaveBoostAudioGesto =
+      'amplificador_audio_boost_gesto_v1';
+
+  /// Guarda si el gesto vertical de volumen puede superar el 100% hasta 200%.
+  static Future<void> guardarBoostAudioEnGesto(bool habilitado) async {
+    final prefs = await _obtenerInstancia();
+    await prefs.setBool(_prefClaveBoostAudioGesto, habilitado);
+  }
+
+  /// Obtiene si el gesto de volumen permite activar el amplificador (true por defecto).
+  static Future<bool> obtenerBoostAudioEnGesto() async {
+    final prefs = await _obtenerInstancia();
+    return prefs.getBool(_prefClaveBoostAudioGesto) ?? true;
+  }
+
+  // ===================== CARRUSEL "MÁS VIDEOS" EN REPRODUCTOR =====================
+  static const String _prefClaveCarruselMasVideos =
+      'carrusel_mas_videos_activo_v1';
+
+  /// Notificador reactivo para activar/desactivar el carrusel compacto "Más videos"
+  /// en el reproductor (desactivado por defecto para que sea estrictamente opcional).
+  static final ValueNotifier<bool> carruselMasVideosNotifier =
+      ValueNotifier<bool>(false);
+
+  /// Guarda si el carrusel "Más videos" (gesto desde abajo + botón) está activado.
+  static Future<void> guardarCarruselMasVideos(bool activo) async {
+    carruselMasVideosNotifier.value = activo;
+    final prefs = await _obtenerInstancia();
+    await prefs.setBool(_prefClaveCarruselMasVideos, activo);
+  }
+
+  /// Carga desde disco si el carrusel "Más videos" está activado (false por defecto).
+  static Future<bool> obtenerCarruselMasVideos() async {
+    final prefs = await _obtenerInstancia();
+    final activo = prefs.getBool(_prefClaveCarruselMasVideos) ?? false;
+    if (carruselMasVideosNotifier.value != activo) {
+      carruselMasVideosNotifier.value = activo;
+    }
+    return activo;
   }
 }

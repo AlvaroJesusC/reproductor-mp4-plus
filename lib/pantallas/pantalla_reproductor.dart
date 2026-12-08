@@ -17,6 +17,7 @@ import '../modelos/modelo_orden_videos.dart';
 import '../modelos/modelo_pista_media.dart';
 import '../modelos/modelo_video.dart';
 import '../servicios/acumulador_salto_rapido.dart';
+import '../servicios/logica_amplificador_audio.dart';
 import '../servicios/logica_reanudacion_video.dart';
 import '../servicios/piscina_reproductor.dart';
 import '../servicios/servicio_almacenamiento_video.dart';
@@ -24,9 +25,11 @@ import '../servicios/servicio_duracion_video.dart';
 import '../servicios/servicio_preferencias.dart';
 import '../widgets/dialogo_informacion_video.dart';
 import '../widgets/reproductor/boton_saltar_capitulo.dart';
+import '../widgets/reproductor/carrusel_mas_videos_reproductor.dart';
 import '../widgets/reproductor/controles_reproductor.dart';
 import '../widgets/reproductor/hoja_playlist_reproductor.dart';
 import '../widgets/reproductor/indicador_gesto_osd.dart';
+import '../widgets/reproductor/modal_amplificador_audio.dart';
 import '../widgets/reproductor/modal_aspecto.dart';
 import '../widgets/reproductor/modal_capitulos.dart';
 import '../widgets/reproductor/modal_pistas_audio_subtitulos.dart';
@@ -146,6 +149,7 @@ enum _ModoGestoTactil {
   panConUnDedo,
   zoomYPaneoMultitactil,
   minimizarDeslizando,
+  abrirCarruselVideos,
 }
 
 class _PantallaReproductorState extends State<PantallaReproductor>
@@ -184,6 +188,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   /// Desplazamiento cinemático vertical para minimizar al mini-reproductor estilo YouTube
   final ValueNotifier<double> _offsetDeslizamientoMinimizar = ValueNotifier(0.0);
   AnimationController? _controladorAnimacionMinimizar;
+  double _distanciaArrastreCarrusel = 0.0;
+  bool _carruselAbiertoEnGesto = false;
 
   // Video actual y playlist
   late ModeloVideo _videoActual;
@@ -266,7 +272,14 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   TipoGestoOSD _tipoGestoActual = TipoGestoOSD.ninguno;
   // Brillo virtual: 0.0 a 1.0 controla hardware; <0.0 activa atenuación extra por software (Modo Noche)
   double _valorBrilloActual = 0.5;
+  // Volumen consolidado para el OSD: 0.0..1.0 hardware, >1.0..2.0 amplificador (Boost)
   double _valorVolumenActual = 0.5;
+  double _volumenSistemaActual = 0.5;
+  double _boostAudioActual = LogicaAmplificadorAudio.boostMinimo;
+  bool _boostEnGestoHabilitado = true;
+  bool _aplicandoBoostMotor = false;
+  double? _boostPendienteMotor;
+  double _ultimoVolumenMpvAplicado = 100.0;
 
   // Búsqueda precisa por deslizamiento horizontal (Seek Gesture)
   double _posicionInicialTouchX = 0.0;
@@ -321,7 +334,13 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         });
       }
     });
+    ServicioPreferencias.obtenerBoostAudioEnGesto().then((habilitado) {
+      if (mounted) {
+        _boostEnGestoHabilitado = habilitado;
+      }
+    });
     unawaited(ServicioPreferencias.obtenerOpacidadPaneles());
+    unawaited(ServicioPreferencias.obtenerCarruselMasVideos());
 
     // Escuchar cambios de estado en PiP nativo de Android para ocultar controles o restaurarlos
     _subscripcionPipNativo = ServicioPipNativo.streamEstadoPip.listen((status) {
@@ -377,11 +396,26 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _opacidadFiltroNoche.value = 0.0;
 
     try {
-      _valorVolumenActual = await _controladorVolumen.getVolume();
+      _volumenSistemaActual = (await _controladorVolumen.getVolume()).clamp(
+        0.0,
+        1.0,
+      );
       _controladorVolumen.showSystemUI = false;
+      _controladorVolumen.listener((volumen) {
+        if (!mounted || _estaSaliendo) return;
+        if (_modoGestoActivo != _ModoGestoTactil.volumen) {
+          _volumenSistemaActual = volumen.clamp(0.0, 1.0);
+          if (!LogicaAmplificadorAudio.estaActivo(_boostAudioActual)) {
+            _valorVolumenActual = _volumenSistemaActual;
+          }
+        }
+      });
     } catch (_) {
-      _valorVolumenActual = 0.5;
+      _volumenSistemaActual = 0.5;
     }
+    _valorVolumenActual = LogicaAmplificadorAudio.estaActivo(_boostAudioActual)
+        ? _boostAudioActual
+        : _volumenSistemaActual;
   }
 
   /// Inicializa el motor multimedia basado en libmpv con fallback automático.
@@ -398,6 +432,15 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         _velocidadActual = _reproductor.state.rate > 0
             ? _reproductor.state.rate
             : 1.0;
+        _boostAudioActual = LogicaAmplificadorAudio.desdeVolumenMpv(
+          _reproductor.state.volume,
+        );
+        _ultimoVolumenMpvAplicado = LogicaAmplificadorAudio.aVolumenMpv(
+          _boostAudioActual,
+        );
+        if (LogicaAmplificadorAudio.estaActivo(_boostAudioActual)) {
+          _valorVolumenActual = _boostAudioActual;
+        }
         _ultimaPosicionValidaMs = _reproductor.state.position.inMilliseconds > 0
             ? _reproductor.state.position.inMilliseconds
             : _videoActual.posicionGuardadaMs;
@@ -2356,6 +2399,76 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   }
 
   /// Muestra el panel acoplado de sincronización fina de audio y subtítulos sin tapar el video.
+  void _mostrarModalAmplificadorAudio() {
+    if (!_estaInicializado || _estaSaliendo) return;
+    _ocultarControlesParaPanel();
+    unawaited(
+      ModalAmplificadorAudio.mostrar(
+        context,
+        boostActual: _boostAudioActual,
+        boostEnGestoHabilitado: _boostEnGestoHabilitado,
+        alCambiarBoost: _cambiarBoostAudioManual,
+        alCambiarBoostEnGesto: _cambiarBoostEnGestoHabilitado,
+      ),
+    );
+  }
+
+  void _cambiarBoostAudioManual(double nuevoBoost) {
+    final normalizado = LogicaAmplificadorAudio.normalizarBoost(nuevoBoost);
+    setState(() {
+      _boostAudioActual = normalizado;
+      _valorVolumenActual = LogicaAmplificadorAudio.estaActivo(normalizado)
+          ? normalizado
+          : _volumenSistemaActual;
+    });
+    unawaited(_aplicarBoostAudioAlMotor(normalizado));
+  }
+
+  void _cambiarBoostEnGestoHabilitado(bool habilitado) {
+    _boostEnGestoHabilitado = habilitado;
+    unawaited(
+      ServicioPreferencias.guardarBoostAudioEnGesto(
+        habilitado,
+      ).catchError((_) {}),
+    );
+  }
+
+  /// Aplica la amplificación por software en `libmpv` mediante cola single-flight
+  /// para evitar saturar el canal nativo durante gestos a 144Hz.
+  Future<void> _aplicarBoostAudioAlMotor(double boost) async {
+    if (!_reproductorCreado || _estaSaliendo) return;
+    final objetivoMpv = LogicaAmplificadorAudio.aVolumenMpv(boost);
+    if ((objetivoMpv - _ultimoVolumenMpvAplicado).abs() < 0.5 &&
+        !_aplicandoBoostMotor) {
+      return;
+    }
+
+    _boostPendienteMotor = objetivoMpv;
+    if (_aplicandoBoostMotor) return;
+    _aplicandoBoostMotor = true;
+
+    try {
+      final dynamic platform = _reproductor.platform;
+      if (platform != null) {
+        try {
+          await platform.setProperty('volume-max', '200');
+        } catch (_) {}
+      }
+
+      while (_boostPendienteMotor != null && !_estaSaliendo) {
+        final siguiente = _boostPendienteMotor!;
+        _boostPendienteMotor = null;
+        if ((siguiente - _ultimoVolumenMpvAplicado).abs() < 0.5) continue;
+        try {
+          await _reproductor.setVolume(siguiente);
+          _ultimoVolumenMpvAplicado = siguiente;
+        } catch (_) {}
+      }
+    } finally {
+      _aplicandoBoostMotor = false;
+    }
+  }
+
   void _mostrarModalSincronizacion() {
     if (!_estaInicializado || _estaSaliendo) return;
     _ocultarControlesParaPanel();
@@ -2621,6 +2734,49 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       },
       alAlternarReproduccionAutomatica: _alternarReproduccionAutomatica,
       alCambiarCriterioOrden: _cambiarOrdenPlaylist,
+    );
+  }
+
+  void _alPulsarBotonListaVideos() {
+    if (ServicioPreferencias.carruselMasVideosNotifier.value) {
+      _mostrarCarruselMasVideos();
+    } else {
+      _mostrarHojaPlaylist();
+    }
+  }
+
+  void _mostrarCarruselMasVideos() {
+    if (_estaSaliendo ||
+        _pantallaBloqueada ||
+        _mostrandoCuentaRegresivaAutoplay) {
+      return;
+    }
+    if (!ServicioPreferencias.carruselMasVideosNotifier.value) return;
+    _ocultarControlesParaPanel();
+    if (_estaInicializado &&
+        _indiceActual >= 0 &&
+        _indiceActual < _playlist.length) {
+      final posMs = _reproductor.state.position.inMilliseconds;
+      final durMs = _reproductor.state.duration.inMilliseconds;
+      if (durMs > 0) {
+        _videoActual.duracionTotalMs = durMs;
+        _playlist[_indiceActual].duracionTotalMs = durMs;
+      }
+      if (posMs > 0) {
+        _videoActual.posicionGuardadaMs = posMs;
+        _playlist[_indiceActual].posicionGuardadaMs = posMs;
+      }
+    }
+    unawaited(
+      CarruselMasVideosReproductor.mostrar(
+        context,
+        listaVideos: _playlist,
+        indiceActual: _indiceActual,
+        alSeleccionarVideo: (video, _) {
+          _cambiarDeVideo(video);
+        },
+        alAbrirListaCompleta: _mostrarHojaPlaylist,
+      ),
     );
   }
 
@@ -2912,6 +3068,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _offsetBasePellizco = _offsetActual;
     _focalInicial = details.localFocalPoint;
     _ultimoPointerCount = details.pointerCount;
+    _distanciaArrastreCarrusel = 0.0;
+    _carruselAbiertoEnGesto = false;
 
     if (details.pointerCount >= 2) {
       _modoGestoActivo = _ModoGestoTactil.zoomYPaneoMultitactil;
@@ -3011,6 +3169,15 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       final dy = details.localFocalPoint.dy - _focalInicial.dy;
 
       if (dx.abs() > 10.0 || dy.abs() > 10.0) {
+        // Deslizamiento hacia arriba desde la zona inferior para abrir el carrusel "Más videos"
+        // (solo cuando la función opcional está activada en Ajustes).
+        final esHaciaArriba = dy < -12.0 && dy.abs() > (dx.abs() * 1.1);
+        final enZonaInferior = _focalInicial.dy > (constraints.maxHeight * 0.72);
+        final enFranjaCentralInferior =
+            _focalInicial.dy > (constraints.maxHeight * 0.60) &&
+            _focalInicial.dx >= (constraints.maxWidth * 0.22) &&
+            _focalInicial.dx <= (constraints.maxWidth * 0.78);
+
         // Deslizamiento hacia abajo para minimizar estilo YouTube:
         // Se activa con arrastre hacia abajo predominante iniciando en la zona superior o franja central.
         final esHaciaAbajo = dy > 12.0 && dy > (dx.abs() * 1.1);
@@ -3018,7 +3185,15 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         final enFranjaCentral = _focalInicial.dx >= (constraints.maxWidth * 0.25) &&
             _focalInicial.dx <= (constraints.maxWidth * 0.75);
 
-        if (esHaciaAbajo && (enZonaSuperior || enFranjaCentral)) {
+        if (ServicioPreferencias.carruselMasVideosNotifier.value &&
+            !_mostrandoCuentaRegresivaAutoplay &&
+            _playlist.isNotEmpty &&
+            esHaciaArriba &&
+            (enZonaInferior || enFranjaCentralInferior)) {
+          _modoGestoActivo = _ModoGestoTactil.abrirCarruselVideos;
+          _tipoGestoActual = TipoGestoOSD.ninguno;
+          _notificarCambioOSD();
+        } else if (esHaciaAbajo && (enZonaSuperior || enFranjaCentral)) {
           _modoGestoActivo = _ModoGestoTactil.minimizarDeslizando;
           _tipoGestoActual = TipoGestoOSD.ninguno;
           _notificarCambioOSD();
@@ -3048,6 +3223,17 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       } else {
         return;
       }
+    }
+
+    if (_modoGestoActivo == _ModoGestoTactil.abrirCarruselVideos) {
+      _distanciaArrastreCarrusel =
+          (_focalInicial.dy - details.localFocalPoint.dy).clamp(0.0, 220.0);
+      if (!_carruselAbiertoEnGesto && _distanciaArrastreCarrusel >= 52.0) {
+        _carruselAbiertoEnGesto = true;
+        unawaited(HapticFeedback.selectionClick());
+        _mostrarCarruselMasVideos();
+      }
+      return;
     }
 
     if (_modoGestoActivo == _ModoGestoTactil.minimizarDeslizando) {
@@ -3080,12 +3266,44 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       _tipoGestoActual = TipoGestoOSD.brillo;
       _notificarCambioOSD();
     } else if (_modoGestoActivo == _ModoGestoTactil.volumen) {
-      final deltaSensibilidad = -details.focalPointDelta.dy / 200.0;
-      _valorVolumenActual =
-          (_valorVolumenActual + deltaSensibilidad).clamp(0.0, 1.0);
-      try {
-        _controladorVolumen.setVolume(_valorVolumenActual);
-      } catch (_) {}
+      final deltaSensibilidad = -details.focalPointDelta.dy / 220.0;
+      final volumenSistemaPrevio = _volumenSistemaActual;
+      final boostPrevio = _boostAudioActual;
+
+      final resultado = LogicaAmplificadorAudio.aplicarDeltaGestoVolumen(
+        volumenSistema: _volumenSistemaActual,
+        boostActual: _boostAudioActual,
+        delta: deltaSensibilidad,
+        boostHabilitado: _boostEnGestoHabilitado,
+      );
+
+      _volumenSistemaActual = resultado.volumenSistema;
+      _boostAudioActual = resultado.boostAudio;
+      _valorVolumenActual = resultado.valorOsd;
+
+      final cambioSistema =
+          (_volumenSistemaActual - volumenSistemaPrevio).abs() >= 0.002 ||
+          (_volumenSistemaActual == 0.0 && volumenSistemaPrevio != 0.0) ||
+          (_volumenSistemaActual == 1.0 && volumenSistemaPrevio != 1.0);
+      if (cambioSistema) {
+        try {
+          _controladorVolumen.setVolume(_volumenSistemaActual);
+        } catch (_) {}
+      }
+
+      final cambioBoost =
+          (_boostAudioActual - boostPrevio).abs() >= 0.002 ||
+          (_boostAudioActual == LogicaAmplificadorAudio.boostMinimo &&
+              boostPrevio != LogicaAmplificadorAudio.boostMinimo) ||
+          (_boostAudioActual == LogicaAmplificadorAudio.boostMaximo &&
+              boostPrevio != LogicaAmplificadorAudio.boostMaximo);
+      if (cambioBoost) {
+        unawaited(_aplicarBoostAudioAlMotor(_boostAudioActual));
+      }
+      if (resultado.entroEnBoost || resultado.alcanzoLimite) {
+        unawaited(HapticFeedback.lightImpact());
+      }
+
       _tipoGestoActual = TipoGestoOSD.volumen;
       _notificarCambioOSD();
     } else if (_modoGestoActivo == _ModoGestoTactil.seek) {
@@ -3108,6 +3326,20 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   }
 
   Future<void> _alFinalizarEscala(ScaleEndDetails details) async {
+    if (_modoGestoActivo == _ModoGestoTactil.abrirCarruselVideos) {
+      final velocidadY = details.velocity.pixelsPerSecond.dy;
+      if (!_carruselAbiertoEnGesto &&
+          (_distanciaArrastreCarrusel > 28.0 || velocidadY < -420.0)) {
+        _carruselAbiertoEnGesto = true;
+        unawaited(HapticFeedback.selectionClick());
+        _mostrarCarruselMasVideos();
+      }
+      _distanciaArrastreCarrusel = 0.0;
+      _carruselAbiertoEnGesto = false;
+      _modoGestoActivo = _ModoGestoTactil.ninguno;
+      return;
+    }
+
     if (_modoGestoActivo == _ModoGestoTactil.minimizarDeslizando) {
       final desplazamientoY = _offsetDeslizamientoMinimizar.value;
       final velocidadY = details.velocity.pixelsPerSecond.dy;
@@ -3120,6 +3352,10 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       _modoGestoActivo = _ModoGestoTactil.ninguno;
       _programarOcultarOSD();
       return;
+    }
+
+    if (_modoGestoActivo == _ModoGestoTactil.volumen && mounted) {
+      setState(() {});
     }
 
     if (_modoGestoActivo == _ModoGestoTactil.seek) {
@@ -3253,6 +3489,9 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _opacidadFiltroNoche.dispose();
     _controladorVistaPrevia.dispose();
 
+    try {
+      _controladorVolumen.removeListener();
+    } catch (_) {}
     try {
       ScreenBrightness.instance.resetApplicationScreenBrightness();
     } catch (_) {}
@@ -3530,6 +3769,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                         controladorVistaPrevia: _controladorVistaPrevia,
                         pantallaBloqueada: _pantallaBloqueada,
                         velocidadActual: _velocidadActual,
+                        boostAudioActual: _boostAudioActual,
                         aspectoActual: _aspectoActual,
                         esPantallaCompletaHorizontal: esHorizontal,
                         esFavorito: _videoActual.esFavorito,
@@ -3577,6 +3817,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                             ),
                           );
                         },
+                        alMostrarAmplificadorAudio:
+                            _mostrarModalAmplificadorAudio,
                         alMostrarModalAspecto: () {
                           _ocultarControlesParaPanel();
                           unawaited(
@@ -3599,7 +3841,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                             ? _reproducirVideoAnterior
                             : null,
                         alCapturarPantalla: _capturarPantalla,
-                        alMostrarPlaylist: _mostrarHojaPlaylist,
+                        alMostrarPlaylist: _alPulsarBotonListaVideos,
                         alMostrarTemporizadorApagado: _mostrarModalTemporizador,
                         alMostrarSincronizacion: _mostrarModalSincronizacion,
                         alAlternarFavorito: _alternarFavorito,

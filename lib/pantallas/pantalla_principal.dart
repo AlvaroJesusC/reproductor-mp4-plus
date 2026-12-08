@@ -15,6 +15,7 @@ import '../widgets/modal_orden_videos.dart';
 import '../modulos/pip/envoltorio_pip_scaffold.dart';
 import '../modulos/pip/gestor_pip_global.dart';
 import 'pantalla_reproductor.dart';
+import 'pestanas/pestana_ajustes.dart';
 import 'pestanas/pestana_carpetas.dart';
 import 'pestanas/pestana_recientes.dart';
 import 'pestanas/pestana_todos_los_videos.dart';
@@ -50,6 +51,8 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
       GlobalKey<PestanaTodosLosVideosState>();
   final GlobalKey<PestanaCarpetasState> _clavePestanaCarpetas =
       GlobalKey<PestanaCarpetasState>();
+  final GlobalKey<PestanaAjustesState> _clavePestanaAjustes =
+      GlobalKey<PestanaAjustesState>();
 
   // Control de doble toque para salir de la app
   DateTime? _ultimoToqueAtras;
@@ -100,9 +103,10 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
   }
 
   Future<void> _verificarPermisosYRecargar() async {
-    // 0. Restaurar el orden predeterminado y la opacidad de paneles antes de pintar
+    // 0. Restaurar el orden predeterminado, la opacidad y el carrusel antes de pintar
     final criterioOrden = await ServicioPreferencias.obtenerCriterioOrdenVideos();
     unawaited(ServicioPreferencias.obtenerOpacidadPaneles());
+    unawaited(ServicioPreferencias.obtenerCarruselMasVideos());
 
     // 1. Cargar caché instantáneo (< 50ms) para que la pantalla NUNCA se quede en blanco
     final videosEnCache = await ServicioPreferencias.obtenerCacheBiblioteca();
@@ -230,6 +234,8 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
         _clavePestanaVideos.currentState?.irAlInicio();
       } else if (idx == 2) {
         _clavePestanaCarpetas.currentState?.irAlInicio();
+      } else if (idx == 3) {
+        _clavePestanaAjustes.currentState?.irAlInicio();
       }
       return;
     }
@@ -560,95 +566,12 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                   ),
                 ),
               )
-            else ...[
+            else
               IconButton(
                 icon: const Icon(Icons.refresh_rounded),
                 tooltip: 'Actualizar lista',
                 onPressed: () => _cargarVideos(forzarLimpiezaCache: true),
               ),
-              PopupMenuButton<String>(
-                icon: const Icon(
-                  Icons.more_vert_rounded,
-                  color: ColoresApp.textoSecundario,
-                ),
-                color: ColoresApp.fondoTarjeta,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: ColoresApp.bordeSutil),
-                ),
-                onSelected: (valor) {
-                  if (valor == 'orden_predeterminado') {
-                    _elegirOrdenPredeterminado();
-                  } else if (valor == 'opacidad_paneles') {
-                    _calibrarOpacidadPaneles();
-                  } else if (valor == 'actualizar_app') {
-                    _buscarActualizacionesManual();
-                  }
-                },
-                itemBuilder: (context) => [
-                  const PopupMenuItem(
-                    value: 'orden_predeterminado',
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.sort_rounded,
-                          color: ColoresApp.acentoPrimario,
-                          size: 20,
-                        ),
-                        SizedBox(width: 10),
-                        Text(
-                          'Orden predeterminado',
-                          style: TextStyle(
-                            color: ColoresApp.textoPrincipal,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'opacidad_paneles',
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.opacity_rounded,
-                          color: ColoresApp.acentoPrimario,
-                          size: 20,
-                        ),
-                        SizedBox(width: 10),
-                        Text(
-                          'Opacidad de paneles',
-                          style: TextStyle(
-                            color: ColoresApp.textoPrincipal,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'actualizar_app',
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.system_update_rounded,
-                          color: ColoresApp.acentoPrimario,
-                          size: 20,
-                        ),
-                        SizedBox(width: 10),
-                        Text(
-                          'Buscar actualizaciones',
-                          style: TextStyle(
-                            color: ColoresApp.textoPrincipal,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ],
           ],
         ),
         body: _estaCargando
@@ -691,9 +614,17 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                     alRefrescar: () => _cargarVideos(forzarLimpiezaCache: true),
                     alActualizar: _actualizarProgresoEnMemoria,
                   ),
+                  PestanaAjustes(
+                    key: _clavePestanaAjustes,
+                    alElegirOrdenPredeterminado: _elegirOrdenPredeterminado,
+                    alCalibrarOpacidadPaneles: _calibrarOpacidadPaneles,
+                    alBuscarActualizaciones: _buscarActualizacionesManual,
+                  ),
                 ],
               ),
-        floatingActionButton: ValueListenableBuilder<EstadoPip>(
+        floatingActionButton: _indicePestana == 3
+            ? null
+            : ValueListenableBuilder<EstadoPip>(
           valueListenable: GestorPipGlobal.instancia.estadoPip,
           builder: (context, estado, child) {
             if (estado == EstadoPip.minimizadoInApp) {
@@ -767,6 +698,14 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                   color: ColoresApp.acentoPrimario,
                 ),
                 label: 'Carpetas (${_carpetasVideos.length})',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.settings_outlined),
+                selectedIcon: Icon(
+                  Icons.settings_rounded,
+                  color: ColoresApp.acentoPrimario,
+                ),
+                label: 'Ajustes',
               ),
             ],
           ),

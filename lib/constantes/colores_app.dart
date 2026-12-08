@@ -22,6 +22,9 @@ class ColoresApp {
   static const Color acentoVerde = Color(
     0xFF10B981,
   ); // Verde esmeralda moderno para completados
+  static const Color acentoBoost = Color(
+    0xFFFF9F1C,
+  ); // Ámbar cálido luminoso para amplificador de audio (>100%)
 
   // Textos
   static const Color textoPrincipal = Color(0xFFF8FAFC); // Blanco slate nítido

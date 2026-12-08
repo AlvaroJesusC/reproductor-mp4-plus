@@ -15,6 +15,7 @@ class ControlesReproductor extends StatelessWidget {
   final ControladorVistaPreviaScrubber? controladorVistaPrevia;
   final bool pantallaBloqueada;
   final double velocidadActual;
+  final double boostAudioActual;
   final ModoRelacionAspecto aspectoActual;
   final bool esPantallaCompletaHorizontal;
   final bool esFavorito;
@@ -31,6 +32,7 @@ class ControlesReproductor extends StatelessWidget {
   final VoidCallback alRegresar;
   final VoidCallback alAlternarBloqueo;
   final VoidCallback alMostrarModalVelocidad;
+  final VoidCallback? alMostrarAmplificadorAudio;
   final VoidCallback alMostrarModalAspecto;
   final VoidCallback alMostrarModalPistas;
   final VoidCallback alAlternarOrientacion;
@@ -65,6 +67,7 @@ class ControlesReproductor extends StatelessWidget {
     this.controladorVistaPrevia,
     required this.pantallaBloqueada,
     required this.velocidadActual,
+    this.boostAudioActual = 1.0,
     required this.aspectoActual,
     required this.esPantallaCompletaHorizontal,
     this.esFavorito = false,
@@ -87,6 +90,7 @@ class ControlesReproductor extends StatelessWidget {
     required this.alRegresar,
     required this.alAlternarBloqueo,
     required this.alMostrarModalVelocidad,
+    this.alMostrarAmplificadorAudio,
     required this.alMostrarModalAspecto,
     required this.alMostrarModalPistas,
     required this.alAlternarOrientacion,
@@ -465,11 +469,13 @@ class ControlesReproductor extends StatelessWidget {
                 PanelLateralOpciones.mostrar(
                   context,
                   velocidadActual: velocidadActual,
+                  boostAudioActual: boostAudioActual,
                   esPantallaCompletaHorizontal: esPantallaCompletaHorizontal,
                   zoomActivo: esZoomActivo?.call() ?? false,
                   alRestablecerZoom: alRestablecerZoom,
                   alActivarPipNativo: alActivarPipNativo,
                   alMostrarModalVelocidad: alMostrarModalVelocidad,
+                  alMostrarAmplificadorAudio: alMostrarAmplificadorAudio,
                   alMostrarSincronizacion: alMostrarSincronizacion,
                   alMostrarInfoVideo: alMostrarInfoVideo,
                   alAlternarOrientacion: alAlternarOrientacion,

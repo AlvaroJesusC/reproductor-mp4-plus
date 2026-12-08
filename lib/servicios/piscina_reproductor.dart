@@ -62,6 +62,9 @@ class PiscinaReproductor {
     await setProp('cache', 'yes');
     await setProp('demuxer-seekable-cache', 'yes');
 
+    // Amplificador de audio por software hasta 200% (libmpv usa 130 por defecto)
+    await setProp('volume-max', '200');
+
     // Detección rápida de pistas y subtítulos locales
     await setProp('sub-auto', 'fuzzy');
     await setProp('sub-file-paths', 'subs:Subs:subtitles:Subtitles');
@@ -152,6 +155,7 @@ class PiscinaReproductor {
     try {
       await reproductor.stop();
       await reproductor.setRate(1.0);
+      await reproductor.setVolume(100.0);
       final dynamic platform = reproductor.platform;
       if (platform != null) {
         try {

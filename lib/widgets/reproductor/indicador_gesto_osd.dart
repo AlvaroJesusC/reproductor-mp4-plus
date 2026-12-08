@@ -12,7 +12,7 @@ import '../../modelos/modelo_video.dart';
 class IndicadorGestoOSD extends StatefulWidget {
   final TipoGestoOSD tipoGesto;
   final double
-  valor; // -1.0 a 1.0 para brillo (<0 es Modo Noche), 0.0 a 1.0 para volumen
+  valor; // -1.0 a 1.0 para brillo (<0 es Modo Noche), 0.0 a 2.0 para volumen (>1.0 es Boost)
   final int diferenciaSegundos; // Para seek (+15s, -10s, +90s)
   final int posicionObjetivoMs; // Tiempo resultante
   final int duracionTotalMs;
@@ -20,6 +20,32 @@ class IndicadorGestoOSD extends StatefulWidget {
   final String tituloCapitulo;
   final int indiceCapitulo;
   final int totalCapitulos;
+
+  /// Ancho fijo de las cápsulas laterales (sin ensanchar).
+  static const double anchoCapsulaLateral = 44.0;
+
+  /// Calcula una altura proporcional y equilibrada para las barras laterales
+  /// de volumen y brillo: claramente más largas que 180 px sin invadir bordes.
+  static double calcularAlturaCapsulaLateral({
+    required Size tamanoPantalla,
+    required EdgeInsets paddingSeguro,
+    required Orientation orientacion,
+  }) {
+    final alturaUtil = (tamanoPantalla.height -
+            paddingSeguro.top -
+            paddingSeguro.bottom)
+        .clamp(160.0, double.infinity);
+
+    if (orientacion == Orientation.landscape) {
+      final techoSeguro = (alturaUtil * 0.76).clamp(150.0, 260.0);
+      final objetivo = (alturaUtil * 0.58).clamp(214.0, 260.0);
+      return objetivo > techoSeguro ? techoSeguro : objetivo;
+    }
+
+    final techoSeguro = (alturaUtil * 0.70).clamp(160.0, 276.0);
+    final objetivo = (alturaUtil * 0.32).clamp(240.0, 276.0);
+    return objetivo > techoSeguro ? techoSeguro : objetivo;
+  }
 
   const IndicadorGestoOSD({
     super.key,
@@ -209,11 +235,19 @@ class _IndicadorGestoOSDState extends State<IndicadorGestoOSD>
       return const SizedBox.shrink();
     }
 
+    final tamanoPantalla = MediaQuery.sizeOf(context);
     final insets = MediaQuery.paddingOf(context);
-    final esLandscape =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final orientacion = MediaQuery.orientationOf(context);
+    final esLandscape = orientacion == Orientation.landscape;
     final separacionDerecha = (esLandscape ? 48.0 : 32.0) + insets.right;
     final separacionIzquierda = (esLandscape ? 48.0 : 32.0) + insets.left;
+    final alturaCapsula = IndicadorGestoOSD.calcularAlturaCapsulaLateral(
+      tamanoPantalla: tamanoPantalla,
+      paddingSeguro: insets,
+      orientacion: orientacion,
+    );
+    final esModoNocheActivo = _ultimoValorBrillo < 0.0;
+    final esBoostVolumenActivo = _ultimoValorVolumen > 1.005;
 
     return IgnorePointer(
       child: Stack(
@@ -223,6 +257,10 @@ class _IndicadorGestoOSDState extends State<IndicadorGestoOSD>
             _CapsulaLateralAnimada(
               alineacion: Alignment.centerRight,
               paddingLateral: EdgeInsets.only(right: separacionDerecha),
+              altura: alturaCapsula,
+              colorBorde: esModoNocheActivo
+                  ? const Color(0xFF9FA8DA).withValues(alpha: 0.38)
+                  : null,
               opacidad: _opacidadBrillo,
               desplazamiento: _desplazamientoBrillo,
               escala: _escalaBrillo,
@@ -232,6 +270,10 @@ class _IndicadorGestoOSDState extends State<IndicadorGestoOSD>
             _CapsulaLateralAnimada(
               alineacion: Alignment.centerLeft,
               paddingLateral: EdgeInsets.only(left: separacionIzquierda),
+              altura: alturaCapsula,
+              colorBorde: esBoostVolumenActivo
+                  ? ColoresApp.acentoBoost.withValues(alpha: 0.48)
+                  : null,
               opacidad: _opacidadVolumen,
               desplazamiento: _desplazamientoVolumen,
               escala: _escalaVolumen,
@@ -464,6 +506,8 @@ class _IndicadorGestoOSDState extends State<IndicadorGestoOSD>
 class _CapsulaLateralAnimada extends StatelessWidget {
   final Alignment alineacion;
   final EdgeInsets paddingLateral;
+  final double altura;
+  final Color? colorBorde;
   final Animation<double> opacidad;
   final Animation<Offset> desplazamiento;
   final Animation<double> escala;
@@ -472,6 +516,8 @@ class _CapsulaLateralAnimada extends StatelessWidget {
   const _CapsulaLateralAnimada({
     required this.alineacion,
     required this.paddingLateral,
+    required this.altura,
+    this.colorBorde,
     required this.opacidad,
     required this.desplazamiento,
     required this.escala,
@@ -491,22 +537,22 @@ class _CapsulaLateralAnimada extends StatelessWidget {
             child: ScaleTransition(
               scale: escala,
               child: Container(
-                width: 44,
-                height: 180,
+                width: IndicadorGestoOSD.anchoCapsulaLateral,
+                height: altura,
                 padding: const EdgeInsets.symmetric(
                   vertical: 12,
-                  horizontal: 6,
+                  horizontal: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.35),
+                  color: Colors.black.withValues(alpha: 0.38),
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.15),
-                    width: 1.0,
+                    color: colorBorde ?? Colors.white.withValues(alpha: 0.15),
+                    width: colorBorde != null ? 1.2 : 1.0,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.20),
+                      color: Colors.black.withValues(alpha: 0.22),
                       blurRadius: 10,
                       spreadRadius: 1,
                     ),
@@ -577,6 +623,8 @@ class _ContenidoBrilloOSD extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           '$porcentaje%',
+          maxLines: 1,
+          softWrap: false,
           style: TextStyle(
             color: colorAcento,
             fontSize: 10,
@@ -589,7 +637,7 @@ class _ContenidoBrilloOSD extends StatelessWidget {
   }
 }
 
-/// Contenido de Volumen en cápsula vertical izquierda.
+/// Contenido de Volumen (0%–100%) y Amplificador Boost (101%–200%) en cápsula vertical izquierda.
 class _ContenidoVolumenOSD extends StatelessWidget {
   final double valor;
 
@@ -597,48 +645,90 @@ class _ContenidoVolumenOSD extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final porcentaje = (valor * 100).round();
-    final progreso = valor.clamp(0.0, 1.0);
+    final esBoost = valor > 1.005;
+    final porcentaje = (valor * 100).round().clamp(0, 200);
+    final progresoNormal = valor.clamp(0.0, 1.0);
+    final progresoBoost = (valor - 1.0).clamp(0.0, 1.0);
 
-    IconData iconoVol = Icons.volume_up_rounded;
-    if (porcentaje == 0) {
+    final IconData iconoVol;
+    final Color colorIcono;
+    if (esBoost) {
+      iconoVol = Icons.graphic_eq_rounded;
+      colorIcono = ColoresApp.acentoBoost;
+    } else if (porcentaje == 0) {
       iconoVol = Icons.volume_off_rounded;
+      colorIcono = ColoresApp.acentoPrimario;
     } else if (porcentaje < 40) {
       iconoVol = Icons.volume_down_rounded;
+      colorIcono = ColoresApp.acentoPrimario;
+    } else {
+      iconoVol = Icons.volume_up_rounded;
+      colorIcono = ColoresApp.acentoPrimario;
     }
 
     return Column(
       mainAxisSize: MainAxisSize.max,
       children: [
-        Icon(iconoVol, color: ColoresApp.acentoPrimario, size: 20),
+        Icon(iconoVol, color: colorIcono, size: 20),
         const SizedBox(height: 8),
         Expanded(
           child: Container(
             width: 5,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
+              color: esBoost
+                  ? ColoresApp.acentoPrimario.withValues(alpha: 0.55)
+                  : Colors.white.withValues(alpha: 0.18),
               borderRadius: BorderRadius.circular(3),
             ),
             alignment: Alignment.bottomCenter,
             child: FractionallySizedBox(
-              heightFactor: progreso,
+              heightFactor: esBoost ? progresoBoost : progresoNormal,
               child: Container(
                 decoration: BoxDecoration(
-                  color: ColoresApp.acentoPrimario,
+                  color: esBoost ? null : ColoresApp.acentoPrimario,
+                  gradient: esBoost
+                      ? const LinearGradient(
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.topCenter,
+                          colors: [
+                            ColoresApp.acentoBoost,
+                            Color(0xFFFFD166),
+                          ],
+                        )
+                      : null,
                   borderRadius: BorderRadius.circular(3),
                 ),
               ),
             ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 7),
+        if (esBoost)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 1),
+            child: Text(
+              'BOOST',
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                color: ColoresApp.acentoBoost,
+                fontSize: 7.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.3,
+              ),
+            ),
+          ),
         Text(
           '$porcentaje%',
-          style: const TextStyle(
-            color: ColoresApp.textoPrincipal,
+          maxLines: 1,
+          softWrap: false,
+          style: TextStyle(
+            color: esBoost
+                ? ColoresApp.acentoBoost
+                : ColoresApp.textoPrincipal,
             fontSize: 10,
             fontWeight: FontWeight.bold,
-            fontFeatures: [FontFeature.tabularFigures()],
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ],

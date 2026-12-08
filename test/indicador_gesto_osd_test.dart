@@ -115,4 +115,88 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'barras de volumen y brillo son más altas manteniendo el ancho de 44px en vertical y horizontal',
+    (tester) async {
+      // Caso vertical (teléfono moderno)
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: IndicadorGestoOSD(
+              tipoGesto: TipoGestoOSD.brillo,
+              valor: 0.7,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final tamanoVertical = tester.getSize(
+        find.descendant(
+          of: find.byType(ScaleTransition),
+          matching: find.byType(Container),
+        ).first,
+      );
+      expect(tamanoVertical.width, closeTo(44.0, 0.1));
+      expect(tamanoVertical.height, greaterThanOrEqualTo(240.0));
+      expect(tamanoVertical.height, lessThanOrEqualTo(276.0));
+      expect(tester.takeException(), isNull);
+
+      // Caso horizontal compacto (pantalla completa)
+      tester.view.physicalSize = const Size(800, 360);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: IndicadorGestoOSD(
+              tipoGesto: TipoGestoOSD.volumen,
+              valor: 0.85,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final tamanoHorizontal = tester.getSize(
+        find.descendant(
+          of: find.byType(ScaleTransition),
+          matching: find.byType(Container),
+        ).first,
+      );
+      expect(tamanoHorizontal.width, closeTo(44.0, 0.1));
+      expect(tamanoHorizontal.height, greaterThanOrEqualTo(214.0));
+      expect(tamanoHorizontal.height, lessThanOrEqualTo(260.0));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'barra de volumen muestra modo BOOST (>100%) con icono, etiqueta y porcentaje hasta 200%',
+    (tester) async {
+      tester.view.physicalSize = const Size(840, 390);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: IndicadorGestoOSD(
+              tipoGesto: TipoGestoOSD.volumen,
+              valor: 1.65,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('BOOST'), findsOneWidget);
+      expect(find.text('165%'), findsOneWidget);
+      expect(find.byIcon(Icons.graphic_eq_rounded), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
