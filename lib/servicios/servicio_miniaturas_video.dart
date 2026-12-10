@@ -9,38 +9,28 @@ import 'package:video_thumbnail/video_thumbnail.dart';
 
 import '../modelos/modelo_video.dart';
 
-/// Genera miniaturas pequeñas bajo demanda y conserva el resultado en disco.
+/// Genera miniaturas optimizadas bajo demanda y conserva el índice en RAM para
+/// consultas O(1) sin jamás ejecutar `File.existsSync()` en el hilo de UI.
 class ServicioMiniaturasVideo {
-  // Cuatro extracciones permiten llenar de inmediato la zona visible sin
-  // disparar un decodificador por cada elemento de una biblioteca grande.
-  static const int _maximoTrabajosSimultaneos = 4;
+  // Máximo 2 decodificadores nativos simultáneos para no competir con el hilo
+  // de renderizado a 120/144 Hz durante el scroll rápido.
+  static const int _maximoTrabajosSimultaneos = 2;
   static int _trabajosActivos = 0;
   static final Queue<Completer<void>> _trabajosEnEspera = Queue();
   static final Map<String, Future<String?>> _solicitudes = {};
   static final Map<String, String> _cacheRutasMemoria = {};
   static Future<Directory>? _directorioCache;
-  static String? _rutaDirectorioCache;
 
-  /// Inicializa la ruta base de la caché de miniaturas para permitir consultas sincrónicas ultrarrápidas.
+  /// Inicializa el directorio de caché e indexa en RAM (asíncronamente) todas
+  /// las miniaturas existentes en disco para acceso instantáneo en frame 0.
   static Future<void> inicializar() async {
     await (_directorioCache ??= _prepararDirectorioCache());
   }
 
-  /// Retorna la ruta en memoria o disco sincrónicamente si ya existe el archivo generado.
+  /// Consulta pura en RAM (O(1), cero syscalls de disco) para evitar bloqueos en `build()`.
   static String? obtenerMiniaturaEnMemoria(ModeloVideo video) {
     final clave = _crearClaveCache(video);
-    final enMemoria = _cacheRutasMemoria[clave];
-    if (enMemoria != null) return enMemoria;
-
-    final rutaBase = _rutaDirectorioCache;
-    if (rutaBase != null) {
-      final rutaMiniatura = p.join(rutaBase, '$clave.jpg');
-      if (File(rutaMiniatura).existsSync()) {
-        _cacheRutasMemoria[clave] = rutaMiniatura;
-        return rutaMiniatura;
-      }
-    }
-    return null;
+    return _cacheRutasMemoria[clave];
   }
 
   static Future<String?> obtenerMiniatura(ModeloVideo video) {
@@ -60,6 +50,11 @@ class ServicioMiniaturasVideo {
     String clave,
   ) async {
     final directorio = await (_directorioCache ??= _prepararDirectorioCache());
+    final yaIndexada = _cacheRutasMemoria[clave];
+    if (yaIndexada != null) {
+      return yaIndexada;
+    }
+
     final rutaMiniatura = p.join(directorio.path, '$clave.jpg');
     final archivoMiniatura = File(rutaMiniatura);
 
@@ -76,11 +71,13 @@ class ServicioMiniaturasVideo {
         return rutaMiniatura;
       }
 
+      // 480px y calidad 78 mantienen nitidez HD en tarjetas/Hero con ~2x menos
+      // tiempo de decodificación nativa y menor huella de memoria.
       Uint8List? bytes = await VideoThumbnail.thumbnailData(
         video: video.ruta,
         imageFormat: ImageFormat.JPEG,
-        maxWidth: 640,
-        quality: 86,
+        maxWidth: 480,
+        quality: 78,
         timeMs: _calcularFotogramaMs(video),
       );
 
@@ -88,8 +85,8 @@ class ServicioMiniaturasVideo {
       bytes ??= await VideoThumbnail.thumbnailData(
         video: video.ruta,
         imageFormat: ImageFormat.JPEG,
-        maxWidth: 640,
-        quality: 86,
+        maxWidth: 480,
+        quality: 78,
         timeMs: 1000,
       );
 
@@ -105,11 +102,9 @@ class ServicioMiniaturasVideo {
   }
 
   static Future<Directory> _prepararDirectorioCache() async {
-    // A diferencia del directorio temporal, este sobrevive a limpiezas
-    // automáticas frecuentes y permite aperturas posteriores instantáneas.
     final soporteApp = await getApplicationSupportDirectory();
 
-    // Limpiar silenciosamente el directorio antiguo de baja resolución (160px) si existía
+    // Limpiar silenciosamente el directorio antiguo de baja resolución si existía
     final directorioAntiguo = Directory(
       p.join(soporteApp.path, 'cache_miniaturas_video'),
     );
@@ -128,8 +123,21 @@ class ServicioMiniaturasVideo {
     );
     if (!await directorio.exists()) {
       await directorio.create(recursive: true);
+    } else {
+      // Pre-indexar asíncronamente las miniaturas existentes en RAM para que
+      // obtenerMiniaturaEnMemoria() nunca tenga que tocar el disco en build().
+      try {
+        await for (final entidad in directorio.list(followLinks: false)) {
+          if (entidad is File) {
+            final nombre = p.basename(entidad.path);
+            if (nombre.endsWith('.jpg')) {
+              final clave = nombre.substring(0, nombre.length - 4);
+              _cacheRutasMemoria[clave] = entidad.path;
+            }
+          }
+        }
+      } catch (_) {}
     }
-    _rutaDirectorioCache = directorio.path;
     return directorio;
   }
 
@@ -173,8 +181,7 @@ class ServicioMiniaturasVideo {
 
   static void _liberarTurno() {
     if (_trabajosEnEspera.isNotEmpty) {
-      // Las solicitudes recientes suelen corresponder a la zona actualmente
-      // visible después de un desplazamiento rápido.
+      // LIFO: prioriza la zona actualmente visible tras un scroll rápido.
       _trabajosEnEspera.removeLast().complete();
       return;
     }

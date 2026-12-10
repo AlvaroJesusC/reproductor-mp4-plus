@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import '../modelos/modelo_carpeta_video.dart';
@@ -250,55 +251,21 @@ class ServicioAlmacenamientoVideo {
     return (carpetas: conteoCarpetas, videos: conteoVideos);
   }
 
-  /// Escanea el almacenamiento evitando recorrer más de una vez la misma carpeta.
+  /// Escanea el almacenamiento completo en un Isolate secundario para dejar
+  /// el hilo principal de UI 100% libre (cero tirones a 120/144 Hz).
   static Future<List<ModeloVideo>> escanearTodosLosVideos() async {
-    final rutasVideos = <String>{};
-    final directoriosVisitados = <String>{};
-
-    // 0. Si hay carpeta personalizada, escanearla primero.
     final rutaPersonalizada =
         await ServicioPreferencias.obtenerCarpetaRaizPersonalizada();
-    if (rutaPersonalizada != null && rutaPersonalizada.isNotEmpty) {
-      final dirPers = Directory(rutaPersonalizada);
-      if (await dirPers.exists()) {
-        await _explorarDirectorioAsync(
-          dirPers,
-          rutasVideos,
-          directoriosVisitados,
-          profundidadRestante: 5,
-        );
-      }
-    }
-
-    // 1. Escanear carpetas prioritarias.
-    for (final ruta in carpetasComunesAndroid) {
-      final dir = Directory(ruta);
-      if (await dir.exists()) {
-        await _explorarDirectorioAsync(
-          dir,
-          rutasVideos,
-          directoriosVisitados,
-          profundidadRestante: 4,
-        );
-      }
-    }
-
-    // 2. Escaneo suave de la raíz. Las carpetas anteriores se omiten gracias
-    // al conjunto de visitados, evitando repetir la parte más costosa del I/O.
-    final raizAlmacenamiento = Directory('/storage/emulated/0');
-    if (await raizAlmacenamiento.exists()) {
-      await _explorarDirectorioAsync(
-        raizAlmacenamiento,
-        rutasVideos,
-        directoriosVisitados,
-        profundidadRestante: 2,
-      );
-    }
-
-    final archivos = rutasVideos.map(File.new).toList(growable: false);
-    final listaResultado = await _crearModelosEnLotes(archivos);
     final criterio = await ServicioPreferencias.obtenerCriterioOrdenVideos();
-    OrdenadorVideos.ordenarVideos(listaResultado, criterio);
+
+    // Ejecutar todo el recorrido de directorios, lectura stat() y ordenamiento
+    // fuera del Isolate de UI.
+    final listaResultado = await Isolate.run(
+      () => _escanearEnIsolate(
+        rutaPersonalizada: rutaPersonalizada,
+        criterio: criterio,
+      ),
+    );
 
     await ServicioPreferencias.enriquecerVideosConProgreso(listaResultado);
     final favoritos = await ServicioPreferencias.obtenerFavoritos();
@@ -312,21 +279,70 @@ class ServicioAlmacenamientoVideo {
     return listaResultado;
   }
 
-  /// Explorador asíncrono que recolecta rutas sin bloquear con estadísticas síncronas.
-  static Future<void> _explorarDirectorioAsync(
+  /// Ejecuta el escaneo del sistema de archivos y ordenamiento en un Isolate dedicado.
+  static List<ModeloVideo> _escanearEnIsolate({
+    required String? rutaPersonalizada,
+    required CriterioOrdenVideos criterio,
+  }) {
+    final rutasVideos = <String>{};
+    final directoriosVisitados = <String>{};
+
+    if (rutaPersonalizada != null && rutaPersonalizada.isNotEmpty) {
+      final dirPers = Directory(rutaPersonalizada);
+      if (dirPers.existsSync()) {
+        _explorarDirectorioSync(
+          dirPers,
+          rutasVideos,
+          directoriosVisitados,
+          profundidadRestante: 5,
+        );
+      }
+    }
+
+    for (final ruta in carpetasComunesAndroid) {
+      final dir = Directory(ruta);
+      if (dir.existsSync()) {
+        _explorarDirectorioSync(
+          dir,
+          rutasVideos,
+          directoriosVisitados,
+          profundidadRestante: 4,
+        );
+      }
+    }
+
+    final raizAlmacenamiento = Directory('/storage/emulated/0');
+    if (raizAlmacenamiento.existsSync()) {
+      _explorarDirectorioSync(
+        raizAlmacenamiento,
+        rutasVideos,
+        directoriosVisitados,
+        profundidadRestante: 2,
+      );
+    }
+
+    final listaResultado = <ModeloVideo>[
+      for (final ruta in rutasVideos) ModeloVideo.desdeArchivo(File(ruta)),
+    ];
+    OrdenadorVideos.ordenarVideos(listaResultado, criterio);
+    return listaResultado;
+  }
+
+  /// Recorrido síncrono destinado EXCLUSIVAMENTE al Isolate en segundo plano.
+  static void _explorarDirectorioSync(
     Directory dir,
     Set<String> rutasVideos,
     Set<String> directoriosVisitados, {
     required int profundidadRestante,
-  }) async {
+  }) {
     if (profundidadRestante < 0) return;
 
     final rutaDirectorio = dir.absolute.path;
     if (!directoriosVisitados.add(rutaDirectorio)) return;
 
     try {
-      final Stream<FileSystemEntity> stream = dir.list(followLinks: false);
-      await for (final entidad in stream) {
+      final entidades = dir.listSync(followLinks: false);
+      for (final entidad in entidades) {
         final nombre = entidad.path.split(Platform.pathSeparator).last;
         final rutaMinusculas = entidad.path.toLowerCase();
 
@@ -345,7 +361,7 @@ class ServicioAlmacenamientoVideo {
             }
           }
         } else if (entidad is Directory) {
-          await _explorarDirectorioAsync(
+          _explorarDirectorioSync(
             entidad,
             rutasVideos,
             directoriosVisitados,

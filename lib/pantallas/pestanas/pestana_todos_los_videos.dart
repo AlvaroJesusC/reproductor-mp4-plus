@@ -404,83 +404,73 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
               final esSeleccionado = cat == _filtroCategoria;
               final conteo = _conteosCategorias[cat] ?? 0;
 
-              return EfectoPresionSuave(
-                escalaPresionado: 0.95,
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
+              return InkWell(
+                borderRadius: BorderRadius.circular(11),
+                onTap: () {
+                  if (esSeleccionado) return;
+                  unawaited(HapticFeedback.selectionClick());
+                  setState(() {
+                    _filtroCategoria = cat;
+                  });
+                  _actualizarVideosVisibles();
+                },
+                child: AnimatedContainer(
+                  duration: duracionUi,
+                  curve: Curves.easeOutCubic,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: esSeleccionado
+                        ? ColoresApp.acentoPrimario.withValues(alpha: 0.20)
+                        : ColoresApp.fondoTarjeta,
                     borderRadius: BorderRadius.circular(11),
-                    onTap: () {
-                      if (esSeleccionado) return;
-                      unawaited(HapticFeedback.selectionClick());
-                      setState(() {
-                        _filtroCategoria = cat;
-                      });
-                      _actualizarVideosVisibles();
-                    },
-                    child: AnimatedContainer(
-                      duration: duracionUi,
-                      curve: Curves.easeOutCubic,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
+                    border: Border.all(
+                      color: esSeleccionado
+                          ? ColoresApp.acentoSecundario.withValues(alpha: 0.70)
+                          : ColoresApp.bordeSutil,
+                      width: 1,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        cat.icono,
+                        size: 14.5,
                         color: esSeleccionado
-                            ? ColoresApp.acentoPrimario.withValues(alpha: 0.22)
-                            : ColoresApp.fondoTarjeta,
-                        borderRadius: BorderRadius.circular(11),
-                        border: Border.all(
+                            ? ColoresApp.acentoSecundario
+                            : ColoresApp.textoSecundario,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        cat.etiqueta,
+                        style: TextStyle(
                           color: esSeleccionado
-                              ? ColoresApp.acentoSecundario.withValues(
-                                  alpha: 0.65,
-                                )
-                              : ColoresApp.bordeSutil,
-                          width: 1,
+                              ? Colors.white
+                              : ColoresApp.textoSecundario,
+                          fontWeight: esSeleccionado
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          fontSize: 12,
                         ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            cat.icono,
-                            size: 14.5,
+                      if (cat != FiltroCategoria.todos && conteo > 0) ...[
+                        const SizedBox(width: 5),
+                        Text(
+                          '$conteo',
+                          style: TextStyle(
                             color: esSeleccionado
                                 ? ColoresApp.acentoSecundario
-                                : ColoresApp.textoSecundario,
+                                : ColoresApp.textoAtenuado,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            cat.etiqueta,
-                            style: TextStyle(
-                              color: esSeleccionado
-                                  ? Colors.white
-                                  : ColoresApp.textoSecundario,
-                              fontWeight: esSeleccionado
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              fontSize: 12,
-                            ),
-                          ),
-                          if (cat != FiltroCategoria.todos && conteo > 0) ...[
-                            const SizedBox(width: 5),
-                            Text(
-                              '$conteo',
-                              style: TextStyle(
-                                color: esSeleccionado
-                                    ? ColoresApp.acentoSecundario
-                                    : ColoresApp.textoAtenuado,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               );
@@ -623,105 +613,43 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
                   color: ColoresApp.acentoSecundario,
                   backgroundColor: ColoresApp.fondoSecundario,
                   onRefresh: widget.alRefrescar,
-                  child: AnimatedSwitcher(
-                    duration: duracionUi,
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    child: _modoCuadricula
-                        ? KeyedSubtree(
-                            key: const ValueKey('vista_cuadricula'),
-                            child: LayoutBuilder(
-                              builder: (context, constraints) {
-                                final columnas = constraints.maxWidth >= 840
-                                    ? 4
-                                    : (constraints.maxWidth >= 540 ? 3 : 2);
-                                return Scrollbar(
-                                  controller: _controladorScrollCuadricula,
-                                  interactive: true,
-                                  radius: const Radius.circular(6),
-                                  thickness: 4,
-                                  child: GridView.builder(
-                                    controller: _controladorScrollCuadricula,
-                                    key: const PageStorageKey('grid_videos'),
-                                    padding: const EdgeInsets.fromLTRB(
-                                      14,
-                                      6,
-                                      14,
-                                      84,
-                                    ),
-                                    cacheExtent: 600,
-                                    physics: const BouncingScrollPhysics(
-                                      parent: AlwaysScrollableScrollPhysics(),
-                                    ),
-                                    gridDelegate:
-                                        SliverGridDelegateWithFixedCrossAxisCount(
-                                          crossAxisCount: columnas,
-                                          childAspectRatio: 0.86,
-                                          crossAxisSpacing: 10,
-                                          mainAxisSpacing: 10,
-                                        ),
-                                    itemCount: videosFiltrados.length,
-                                    itemBuilder: (context, index) {
-                                      final video = videosFiltrados[index];
-                                      return RepaintBoundary(
-                                        key: ValueKey(video.ruta),
-                                        child: TarjetaVideoCuadricula(
-                                          video: video,
-                                          alPresionar: () async {
-                                            await PantallaReproductor.abrir(
-                                              context,
-                                              video,
-                                              listaReproduccion:
-                                                  videosFiltrados,
-                                              indiceInicial: index,
-                                            );
-                                            widget.alActualizar();
-                                            _actualizarVideosVisibles();
-                                          },
-                                          alAlternarFavorito: () {
-                                            widget.alActualizar();
-                                            _actualizarVideosVisibles();
-                                          },
-                                          alReiniciarProgreso: () {
-                                            widget.alActualizar();
-                                            _actualizarVideosVisibles();
-                                          },
-                                          alActualizar: () {
-                                            widget.alActualizar();
-                                            _actualizarVideosVisibles();
-                                          },
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                );
-                              },
-                            ),
-                          )
-                        : KeyedSubtree(
-                            key: const ValueKey('vista_lista'),
-                            child: Scrollbar(
-                              controller: _controladorScrollLista,
+                  child: _modoCuadricula
+                      ? LayoutBuilder(
+                          builder: (context, constraints) {
+                            final columnas = constraints.maxWidth >= 840
+                                ? 4
+                                : (constraints.maxWidth >= 540 ? 3 : 2);
+                            return Scrollbar(
+                              controller: _controladorScrollCuadricula,
                               interactive: true,
                               radius: const Radius.circular(6),
                               thickness: 4,
-                              child: ListView.builder(
-                                controller: _controladorScrollLista,
-                                key: const PageStorageKey('lista_videos'),
-                                padding: const EdgeInsets.only(
-                                  top: 4,
-                                  bottom: 84,
+                              child: GridView.builder(
+                                controller: _controladorScrollCuadricula,
+                                key: const PageStorageKey('grid_videos'),
+                                padding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  6,
+                                  14,
+                                  84,
                                 ),
-                                cacheExtent: 600,
+                                cacheExtent: 380,
                                 physics: const BouncingScrollPhysics(
                                   parent: AlwaysScrollableScrollPhysics(),
                                 ),
+                                gridDelegate:
+                                    SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: columnas,
+                                      childAspectRatio: 0.86,
+                                      crossAxisSpacing: 10,
+                                      mainAxisSpacing: 10,
+                                    ),
                                 itemCount: videosFiltrados.length,
                                 itemBuilder: (context, index) {
                                   final video = videosFiltrados[index];
                                   return RepaintBoundary(
                                     key: ValueKey(video.ruta),
-                                    child: TarjetaVideo(
+                                    child: TarjetaVideoCuadricula(
                                       video: video,
                                       alPresionar: () async {
                                         await PantallaReproductor.abrir(
@@ -749,9 +677,57 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
                                   );
                                 },
                               ),
+                            );
+                          },
+                        )
+                      : Scrollbar(
+                          controller: _controladorScrollLista,
+                          interactive: true,
+                          radius: const Radius.circular(6),
+                          thickness: 4,
+                          child: ListView.builder(
+                            controller: _controladorScrollLista,
+                            key: const PageStorageKey('lista_videos'),
+                            itemExtent: 86,
+                            padding: const EdgeInsets.only(top: 4, bottom: 84),
+                            cacheExtent: 380,
+                            physics: const BouncingScrollPhysics(
+                              parent: AlwaysScrollableScrollPhysics(),
                             ),
+                            itemCount: videosFiltrados.length,
+                            itemBuilder: (context, index) {
+                              final video = videosFiltrados[index];
+                              return RepaintBoundary(
+                                key: ValueKey(video.ruta),
+                                child: TarjetaVideo(
+                                  video: video,
+                                  alPresionar: () async {
+                                    await PantallaReproductor.abrir(
+                                      context,
+                                      video,
+                                      listaReproduccion: videosFiltrados,
+                                      indiceInicial: index,
+                                    );
+                                    widget.alActualizar();
+                                    _actualizarVideosVisibles();
+                                  },
+                                  alAlternarFavorito: () {
+                                    widget.alActualizar();
+                                    _actualizarVideosVisibles();
+                                  },
+                                  alReiniciarProgreso: () {
+                                    widget.alActualizar();
+                                    _actualizarVideosVisibles();
+                                  },
+                                  alActualizar: () {
+                                    widget.alActualizar();
+                                    _actualizarVideosVisibles();
+                                  },
+                                ),
+                              );
+                            },
                           ),
-                  ),
+                        ),
                 ),
         ),
       ],

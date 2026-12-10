@@ -788,46 +788,49 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
               },
             ),
 
-          // 2. LISTA DE VIDEOS EN EL NIVEL ACTUAL
+          // 2. LISTA DE VIDEOS EN EL NIVEL ACTUAL (SliverFixedExtentList para O(1) layout)
           if (videos.isNotEmpty)
-            SliverList.builder(
-              itemCount: videos.length,
-              itemBuilder: (context, index) {
-                final video = videos[index];
-                return RepaintBoundary(
-                  key: ValueKey(video.ruta),
-                  child: TarjetaVideo(
-                    video: video,
-                    alPresionar: () async {
-                      await PantallaReproductor.abrir(
-                        context,
-                        video,
-                        listaReproduccion: videos,
-                        indiceInicial: index,
-                      );
-                      await ServicioPreferencias.enriquecerVideosConProgreso(
-                        videos,
-                      );
-                      if (mounted) {
-                        setState(() {});
-                        widget.alActualizar();
-                      }
-                    },
-                    alAlternarFavorito: () {
-                      if (mounted) {
-                        setState(() {});
-                        widget.alActualizar();
-                      }
-                    },
-                    alActualizar: () {
-                      if (mounted) {
-                        setState(() {});
-                        widget.alActualizar();
-                      }
-                    },
-                  ),
-                );
-              },
+            SliverFixedExtentList(
+              itemExtent: 86,
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final video = videos[index];
+                  return RepaintBoundary(
+                    key: ValueKey(video.ruta),
+                    child: TarjetaVideo(
+                      video: video,
+                      alPresionar: () async {
+                        await PantallaReproductor.abrir(
+                          context,
+                          video,
+                          listaReproduccion: videos,
+                          indiceInicial: index,
+                        );
+                        await ServicioPreferencias.enriquecerVideosConProgreso(
+                          videos,
+                        );
+                        if (mounted) {
+                          setState(() {});
+                          widget.alActualizar();
+                        }
+                      },
+                      alAlternarFavorito: () {
+                        if (mounted) {
+                          setState(() {});
+                          widget.alActualizar();
+                        }
+                      },
+                      alActualizar: () {
+                        if (mounted) {
+                          setState(() {});
+                          widget.alActualizar();
+                        }
+                      },
+                    ),
+                  );
+                },
+                childCount: videos.length,
+              ),
             ),
 
           const SliverToBoxAdapter(child: SizedBox(height: 80)),

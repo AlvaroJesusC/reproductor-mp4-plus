@@ -50,7 +50,13 @@ class PestanaRecientesState extends State<PestanaRecientes>
   @override
   void didUpdateWidget(covariant PestanaRecientes oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _recalcularSecciones();
+    // Evitar re-ordenar toda la biblioteca en cada cambio de pestaña
+    if (!identical(oldWidget.todosLosVideos, widget.todosLosVideos) ||
+        oldWidget.todosLosVideos.length != widget.todosLosVideos.length ||
+        !identical(oldWidget.videosRecientes, widget.videosRecientes) ||
+        oldWidget.videosRecientes.length != widget.videosRecientes.length) {
+      _recalcularSecciones();
+    }
   }
 
   @override
@@ -247,23 +253,26 @@ class PestanaRecientesState extends State<PestanaRecientes>
                 ),
               ),
             ),
-            SliverList.builder(
-              itemCount: otrosEnProgreso.length,
-              itemBuilder: (context, idx) {
-                final index = idx + 1;
-                final video = otrosEnProgreso[idx];
-                return RepaintBoundary(
-                  key: ValueKey('prog_${video.ruta}'),
-                  child: TarjetaVideo(
-                    video: video,
-                    alPresionar: () =>
-                        _abrirVideo(video, videosRecientes, index),
-                    alReiniciarProgreso: alActualizar,
-                    alAlternarFavorito: alActualizar,
-                    alActualizar: alActualizar,
-                  ),
-                );
-              },
+            SliverFixedExtentList(
+              itemExtent: 86,
+              delegate: SliverChildBuilderDelegate(
+                (context, idx) {
+                  final index = idx + 1;
+                  final video = otrosEnProgreso[idx];
+                  return RepaintBoundary(
+                    key: ValueKey('prog_${video.ruta}'),
+                    child: TarjetaVideo(
+                      video: video,
+                      alPresionar: () =>
+                          _abrirVideo(video, videosRecientes, index),
+                      alReiniciarProgreso: alActualizar,
+                      alAlternarFavorito: alActualizar,
+                      alActualizar: alActualizar,
+                    ),
+                  );
+                },
+                childCount: otrosEnProgreso.length,
+              ),
             ),
           ],
 
@@ -427,7 +436,7 @@ class PestanaRecientesState extends State<PestanaRecientes>
                 ),
               ),
 
-            // Botón central refinado con gradiente índigo eléctrico
+            // Botón central refinado con gradiente Ámbar Dorado y contraste oscuro
             Center(
               child: Container(
                 width: 56,
@@ -437,26 +446,26 @@ class PestanaRecientesState extends State<PestanaRecientes>
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
+                      ColoresApp.acentoSecundario,
                       ColoresApp.acentoPrimario,
-                      ColoresApp.acentoPrimarioOscuro,
                     ],
                   ),
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.32),
+                    color: Colors.white.withValues(alpha: 0.35),
                     width: 1.5,
                   ),
                   boxShadow: [
                     BoxShadow(
                       color: ColoresApp.acentoPrimario.withValues(alpha: 0.42),
-                      blurRadius: 20,
-                      spreadRadius: 2,
+                      blurRadius: 18,
+                      spreadRadius: 1,
                     ),
                   ],
                 ),
                 child: const Icon(
                   Icons.play_arrow_rounded,
-                  color: Colors.white,
+                  color: ColoresApp.textoSobreAcento,
                   size: 34,
                 ),
               ),
@@ -600,7 +609,8 @@ class PestanaRecientesState extends State<PestanaRecientes>
         File(enMemoria),
         fit: BoxFit.cover,
         cacheWidth: 640,
-        filterQuality: FilterQuality.medium,
+        filterQuality: FilterQuality.low,
+        gaplessPlayback: true,
         errorBuilder: (context, error, stackTrace) => _fallbackHero(),
       );
     }
@@ -616,7 +626,8 @@ class PestanaRecientesState extends State<PestanaRecientes>
           File(rutaMiniatura),
           fit: BoxFit.cover,
           cacheWidth: 640,
-          filterQuality: FilterQuality.medium,
+          filterQuality: FilterQuality.low,
+          gaplessPlayback: true,
           errorBuilder: (context, error, stackTrace) => _fallbackHero(),
         );
       },
@@ -820,60 +831,64 @@ class _TarjetaCarrilHorizontal extends StatelessWidget {
     final duracionMs = duracionMemoria ?? video.duracionTotalMs;
     final textoDuracion = ModeloVideo.formatearTiempo(duracionMs);
 
-    return EfectoPresionSuave(
-      escalaPresionado: 0.96,
-      child: SizedBox(
-        width: 176,
-        child: Material(
+    return SizedBox(
+      width: 176,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
           color: ColoresApp.fondoTarjeta,
-          borderRadius: BorderRadius.circular(13),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: alPresionar,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(color: ColoresApp.bordeSutil, width: 1),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    height: 99,
-                    width: double.infinity,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        _MiniaturaCarril(video: video),
-                        if (video.esFavorito)
-                          Positioned(
-                            top: 6,
-                            right: 6,
-                            child: Container(
-                              padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(
-                                color: ColoresApp.fondoPastillaTiempo,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: ColoresApp.bordeSutil, width: 1),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: alPresionar,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                height: 99,
+                width: double.infinity,
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(11),
+                  ),
+                  clipBehavior: Clip.hardEdge,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _MiniaturaCarril(video: video),
+                      if (video.esFavorito)
+                        const Positioned(
+                          top: 6,
+                          right: 6,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: ColoresApp.fondoPastillaTiempo,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Padding(
+                              padding: EdgeInsets.all(3),
+                              child: Icon(
                                 Icons.star_rounded,
                                 color: ColoresApp.acentoFavorito,
                                 size: 12,
                               ),
                             ),
                           ),
-                        if (duracionMs > 0)
-                          Positioned(
-                            bottom: 6,
-                            right: 6,
-                            child: Container(
+                        ),
+                      if (duracionMs > 0)
+                        Positioned(
+                          bottom: 6,
+                          right: 6,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: ColoresApp.fondoPastillaTiempo,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 5,
                                 vertical: 1.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: ColoresApp.fondoPastillaTiempo,
-                                borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
                                 textoDuracion,
@@ -886,74 +901,67 @@ class _TarjetaCarrilHorizontal extends StatelessWidget {
                               ),
                             ),
                           ),
-                        if (video.tieneProgreso && !video.estaCompletado)
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            height: 2.5,
-                            child: ColoredBox(
-                              color: Colors.black54,
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: FractionallySizedBox(
-                                  widthFactor: video.porcentajeVisto.clamp(
-                                    0.0,
-                                    1.0,
-                                  ),
-                                  heightFactor: 1.0,
-                                  child: const DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        colors: [
-                                          ColoresApp.acentoPrimario,
-                                          ColoresApp.acentoAmbar,
-                                        ],
-                                      ),
-                                    ),
-                                  ),
+                        ),
+                      if (video.tieneProgreso && !video.estaCompletado)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          height: 2.5,
+                          child: ColoredBox(
+                            color: Colors.black54,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: FractionallySizedBox(
+                                widthFactor: video.porcentajeVisto.clamp(
+                                  0.0,
+                                  1.0,
+                                ),
+                                heightFactor: 1.0,
+                                child: const ColoredBox(
+                                  color: ColoresApp.acentoPrimario,
                                 ),
                               ),
                             ),
                           ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(9, 7, 9, 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          video.nombreSinExtension,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: ColoresApp.textoPrincipal,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            height: 1.2,
-                          ),
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          video.carpetaContenedora.isNotEmpty
-                              ? video.carpetaContenedora
-                              : (duracionMs > 0 ? textoDuracion : 'Video'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: ColoresApp.textoSecundario,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(9, 7, 9, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      video.nombreSinExtension,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: ColoresApp.textoPrincipal,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      video.carpetaContenedora.isNotEmpty
+                          ? video.carpetaContenedora
+                          : (duracionMs > 0 ? textoDuracion : 'Video'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: ColoresApp.textoSecundario,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -973,8 +981,10 @@ class _MiniaturaCarril extends StatelessWidget {
       return Image.file(
         File(enMemoria),
         fit: BoxFit.cover,
-        cacheWidth: 360,
-        filterQuality: FilterQuality.medium,
+        cacheWidth: 320,
+        cacheHeight: 180,
+        filterQuality: FilterQuality.low,
+        gaplessPlayback: true,
         errorBuilder: (_, _, _) => _placeholder(),
       );
     }
@@ -987,8 +997,10 @@ class _MiniaturaCarril extends StatelessWidget {
         return Image.file(
           File(ruta),
           fit: BoxFit.cover,
-          cacheWidth: 360,
-          filterQuality: FilterQuality.medium,
+          cacheWidth: 320,
+          cacheHeight: 180,
+          filterQuality: FilterQuality.low,
+          gaplessPlayback: true,
           errorBuilder: (_, _, _) => _placeholder(),
         );
       },

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:media_kit/media_kit.dart';
+import 'constantes/colores_app.dart';
 import 'constantes/temas_app.dart';
 import 'pantallas/pantalla_principal.dart';
 import 'servicios/piscina_reproductor.dart';
@@ -23,13 +24,13 @@ void main() async {
     }
   }
 
-  // Optimización de memoria RAM: acotar la caché de imágenes decodificadas de Flutter
-  // para evitar picos de memoria (OOM) al navegar por listas extensas de videos.
+  // Optimización de memoria RAM: 300 miniaturas acotadas (~22-35 MB) en caché GPU/RAM
+  // evita re-decodificar JPEGs al desplazarse arriba y abajo por bibliotecas grandes.
   PaintingBinding.instance.imageCache.maximumSizeBytes =
-      40 * 1024 * 1024; // 40 MB
-  PaintingBinding.instance.imageCache.maximumSize = 150;
+      64 * 1024 * 1024; // 64 MB
+  PaintingBinding.instance.imageCache.maximumSize = 300;
 
-  // Inicializar directorio de caché de miniaturas para acceso sincrónico ultrarrápido
+  // Inicializar e indexar en RAM el directorio de miniaturas de forma asíncrona
   unawaited(ServicioMiniaturasVideo.inicializar());
 
   // Configuración de estilo de la barra de estado y navegación
@@ -37,7 +38,7 @@ void main() async {
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: Color(0xFF0D1117),
+      systemNavigationBarColor: ColoresApp.fondoSecundario,
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );

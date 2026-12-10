@@ -170,6 +170,17 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
 
     try {
       final videos = await ServicioAlmacenamientoVideo.escanearTodosLosVideos();
+      final sinCambios = !forzarLimpiezaCache &&
+          _bibliotecaEquivalente(_todosLosVideos, videos);
+      if (sinCambios) {
+        if (!mounted) return;
+        setState(() {
+          _estaCargando = false;
+          _estaActualizando = false;
+        });
+        return;
+      }
+
       final carpetas = ServicioAlmacenamientoVideo.agruparVideosPorCarpeta(
         videos,
       );
@@ -193,6 +204,25 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
         _estaActualizando = false;
       });
     }
+  }
+
+  bool _bibliotecaEquivalente(
+    List<ModeloVideo> actual,
+    List<ModeloVideo> nueva,
+  ) {
+    if (actual.length != nueva.length) return false;
+    for (var i = 0; i < actual.length; i++) {
+      final a = actual[i];
+      final b = nueva[i];
+      if (a.ruta != b.ruta ||
+          a.tamanoBytes != b.tamanoBytes ||
+          a.posicionGuardadaMs != b.posicionGuardadaMs ||
+          a.estaCompletado != b.estaCompletado ||
+          a.esFavorito != b.esFavorito) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// Actualización instantánea en memoria sin pantalla de carga (se usa al salir de un video o cambiar favoritos/completados).
@@ -268,18 +298,24 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
       return;
     }
 
+    final distancia = (idx - _indicePestana).abs();
     unawaited(HapticFeedback.selectionClick());
     setState(() {
       _indicePestana = idx;
     });
     if (_controladorPaginas.hasClients) {
-      unawaited(
-        _controladorPaginas.animateToPage(
-          idx,
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-        ),
-      );
+      if (distancia > 1) {
+        // Evitar renderizar pestañas intermedias pesadas al saltar varias pestañas
+        _controladorPaginas.jumpToPage(idx);
+      } else {
+        unawaited(
+          _controladorPaginas.animateToPage(
+            idx,
+            duration: const Duration(milliseconds: 210),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      }
     }
     if (idx == 0) {
       unawaited(_actualizarProgresoEnMemoria());
@@ -507,12 +543,12 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                   ),
                   icon: const Icon(
                     Icons.lock_open_rounded,
-                    color: Colors.white,
+                    color: ColoresApp.textoSobreAcento,
                   ),
                   label: const Text(
                     'Conceder Permiso',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: ColoresApp.textoSobreAcento,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
@@ -557,21 +593,19 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
+                        ColoresApp.acentoSecundario,
                         ColoresApp.acentoPrimario,
-                        ColoresApp.acentoPrimarioOscuro,
                       ],
                     ),
                     borderRadius: BorderRadius.circular(11),
                     border: Border.all(
-                      color: ColoresApp.acentoSecundario.withValues(
-                        alpha: 0.45,
-                      ),
+                      color: Colors.white.withValues(alpha: 0.25),
                       width: 0.8,
                     ),
                     boxShadow: [
                       BoxShadow(
                         color: ColoresApp.acentoPrimario.withValues(
-                          alpha: 0.32,
+                          alpha: 0.28,
                         ),
                         blurRadius: 10,
                         offset: const Offset(0, 2),
@@ -582,7 +616,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                     padding: EdgeInsets.all(7.5),
                     child: Icon(
                       Icons.play_arrow_rounded,
-                      color: Colors.white,
+                      color: ColoresApp.textoSobreAcento,
                       size: 19,
                     ),
                   ),
@@ -817,18 +851,18 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
+                      ColoresApp.acentoSecundario,
                       ColoresApp.acentoPrimario,
-                      ColoresApp.acentoPrimarioOscuro,
                     ],
                   ),
                   border: Border.all(
-                    color: ColoresApp.acentoSecundario.withValues(alpha: 0.45),
+                    color: Colors.white.withValues(alpha: 0.28),
                     width: 1,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: ColoresApp.acentoPrimario.withValues(alpha: 0.36),
-                      blurRadius: 16,
+                      color: ColoresApp.acentoPrimario.withValues(alpha: 0.34),
+                      blurRadius: 14,
                       offset: const Offset(0, 4),
                     ),
                   ],
@@ -837,7 +871,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                   elevation: 0,
                   highlightElevation: 0,
                   backgroundColor: Colors.transparent,
-                  foregroundColor: Colors.white,
+                  foregroundColor: ColoresApp.textoSobreAcento,
                   shape: const CircleBorder(),
                   tooltip: 'Abrir archivo de video',
                   onPressed: _abrirSelectorManual,
@@ -861,14 +895,14 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                     isLabelVisible: _videosRecientes.isNotEmpty,
                     label: Text('${_videosRecientes.length}'),
                     backgroundColor: ColoresApp.acentoPrimario,
-                    textColor: Colors.white,
+                    textColor: ColoresApp.textoSobreAcento,
                     child: const Icon(Icons.home_outlined),
                   ),
                   selectedIcon: Badge(
                     isLabelVisible: _videosRecientes.isNotEmpty,
                     label: Text('${_videosRecientes.length}'),
                     backgroundColor: ColoresApp.acentoPrimario,
-                    textColor: Colors.white,
+                    textColor: ColoresApp.textoSobreAcento,
                     child: const Icon(
                       Icons.home_rounded,
                       color: ColoresApp.acentoSecundario,

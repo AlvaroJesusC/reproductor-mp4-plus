@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'colores_app.dart';
 
-/// Configuración de temas visuales cinemáticos (Nocturne Indigo OLED) para el Reproductor MP4.
+/// Configuración de temas visuales cinemáticos (Obsidian Cinema Gold) para el Reproductor MP4.
 class TemasApp {
   static ThemeData get temaOscuroCine {
     return ThemeData(
@@ -15,11 +15,11 @@ class TemasApp {
       colorScheme: const ColorScheme.dark(
         primary: ColoresApp.acentoPrimario,
         secondary: ColoresApp.acentoSecundario,
-        tertiary: ColoresApp.acentoAmbar,
+        tertiary: ColoresApp.acentoVerde,
         surface: ColoresApp.fondoSecundario,
         surfaceContainerHighest: ColoresApp.fondoTarjetaElevada,
         onSurface: ColoresApp.textoPrincipal,
-        onPrimary: Colors.white,
+        onPrimary: ColoresApp.textoSobreAcento,
         outline: ColoresApp.bordeSutil,
       ),
       appBarTheme: const AppBarTheme(
@@ -53,9 +53,9 @@ class TemasApp {
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        height: 66,
+        height: 64,
         backgroundColor: ColoresApp.fondoSecundario,
-        indicatorColor: ColoresApp.acentoPrimario.withValues(alpha: 0.18),
+        indicatorColor: ColoresApp.acentoPrimario.withValues(alpha: 0.16),
         indicatorShape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
         ),

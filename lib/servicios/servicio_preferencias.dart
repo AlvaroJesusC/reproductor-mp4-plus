@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -389,17 +390,27 @@ class ServicioPreferencias {
   // ===================== CACHÉ INSTANTÁNEA DE BIBLIOTECA (< 50ms) =====================
   static const String _prefClaveCacheBiblioteca = 'cache_biblioteca_videos_v1';
 
-  /// Guarda en disco la lista de videos escaneados para arranque instantáneo.
+  /// Guarda en disco la lista de videos escaneados para arranque instantáneo,
+  /// serializando JSON fuera del hilo de UI cuando la biblioteca es extensa.
   static Future<void> guardarCacheBiblioteca(List<ModeloVideo> videos) async {
     if (videos.isEmpty) return;
     try {
       final prefs = await _obtenerInstancia();
-      final listaMapas = videos.map((v) => v.aMapa()).toList();
-      await prefs.setString(_prefClaveCacheBiblioteca, jsonEncode(listaMapas));
+      final String payload;
+      if (videos.length > 40) {
+        final copia = List<ModeloVideo>.from(videos);
+        payload = await Isolate.run(
+          () => jsonEncode(copia.map((v) => v.aMapa()).toList()),
+        );
+      } else {
+        payload = jsonEncode(videos.map((v) => v.aMapa()).toList());
+      }
+      await prefs.setString(_prefClaveCacheBiblioteca, payload);
     } catch (_) {}
   }
 
-  /// Obtiene de forma instantánea la biblioteca guardada previamente.
+  /// Obtiene de forma instantánea la biblioteca guardada previamente,
+  /// decodificando JSON en un Isolate secundario cuando supera 16 KB.
   static Future<List<ModeloVideo>> obtenerCacheBiblioteca() async {
     try {
       if (_ultimaEscrituraProgreso != null) {
@@ -408,13 +419,16 @@ class ServicioPreferencias {
       final prefs = await _obtenerInstancia();
       final jsonStr = prefs.getString(_prefClaveCacheBiblioteca);
       if (jsonStr != null && jsonStr.isNotEmpty) {
-        final dec = jsonDecode(jsonStr);
-        if (dec is List) {
+        final List<ModeloVideo> videos;
+        if (jsonStr.length > 16384) {
+          videos = await Isolate.run(() => _decodificarCacheVideos(jsonStr));
+        } else {
+          videos = _decodificarCacheVideos(jsonStr);
+        }
+        if (videos.isNotEmpty) {
           final favoritos = await obtenerFavoritos();
           final completados = _leerCompletadosDesdePrefs(prefs);
-          return dec.map((item) {
-            final mapa = Map<String, dynamic>.from(item as Map);
-            final video = ModeloVideo.desdeMapa(mapa);
+          for (final video in videos) {
             video.esFavorito = favoritos.contains(video.ruta);
             video.estaCompletado = completados.contains(video.ruta);
             if (video.estaCompletado) {
@@ -426,12 +440,20 @@ class ServicioPreferencias {
             if (dur != null && dur > 0) {
               video.duracionTotalMs = dur;
             }
-            return video;
-          }).toList();
+          }
+          return videos;
         }
       }
     } catch (_) {}
     return [];
+  }
+
+  static List<ModeloVideo> _decodificarCacheVideos(String jsonStr) {
+    final dec = jsonDecode(jsonStr);
+    if (dec is! List) return const [];
+    return dec
+        .map((item) => ModeloVideo.desdeMapa(Map<String, dynamic>.from(item as Map)))
+        .toList();
   }
 
   // ===================== MODO DE VISTA (LISTA / CUADRÍCULA) =====================
