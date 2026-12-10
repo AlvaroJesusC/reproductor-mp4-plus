@@ -121,7 +121,7 @@ List<PopupMenuEntry<String>> _construirOpcionesMenuVideo({
         children: [
           Icon(
             video.esFavorito ? Icons.star_rounded : Icons.star_outline_rounded,
-            color: const Color(0xFFFFD700),
+            color: ColoresApp.acentoFavorito,
             size: 18,
           ),
           const SizedBox(width: 10),
@@ -271,272 +271,289 @@ class TarjetaVideo extends StatelessWidget {
       builder: (context, duracionMs) {
         final textoDuracion = ModeloVideo.formatearTiempo(duracionMs);
 
-        return InkWell(
-          onTap: alPresionar,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                // Miniatura 16:9 panorámica (112 x 63 px) con pastilla de duración y barra incrustada
-                SizedBox(
-                  width: 112,
-                  height: 63,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(9),
-                        child: Container(
-                          color: ColoresApp.fondoTarjeta,
-                          child: _construirImagenMiniatura(
-                            tieneProgreso,
-                            estaCompletado,
-                          ),
-                        ),
-                      ),
-
-                      // Micro-borde sutil
-                      Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(9),
-                            border: Border.all(
-                              color: estaCompletado
-                                  ? ColoresApp.acentoVerde.withValues(
-                                      alpha: 0.5,
-                                    )
-                                  : (esFavorito
-                                        ? const Color(
-                                            0xFFFFD700,
-                                          ).withValues(alpha: 0.4)
-                                        : ColoresApp.bordeSutil),
-                              width: 1,
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      // Badge sutil de favorito en esquina superior derecha
-                      if (esFavorito)
-                        Positioned(
-                          top: 4,
-                          right: 4,
-                          child: Container(
-                            padding: const EdgeInsets.all(2.5),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.7),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.star_rounded,
-                              color: Color(0xFFFFD700),
-                              size: 11,
-                            ),
-                          ),
-                        ),
-
-                      // Badge sutil de completado en esquina superior izquierda
-                      if (estaCompletado)
-                        Positioned(
-                          top: 4,
-                          left: 4,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 1.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: ColoresApp.acentoVerde.withValues(
-                                alpha: 0.9,
-                              ),
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                            child: const Icon(
-                              Icons.check_rounded,
-                              color: Colors.black,
-                              size: 10,
-                            ),
-                          ),
-                        ),
-
-                      // Pastilla de duración en esquina inferior derecha
-                      if (duracionMs > 0 && !estaCompletado)
-                        Positioned(
-                          bottom: 4,
-                          right: 4,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4.5,
-                              vertical: 1.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: ColoresApp.fondoPastillaTiempo,
-                              borderRadius: BorderRadius.circular(3.5),
-                            ),
-                            child: Text(
-                              textoDuracion,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.1,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                          ),
-                        ),
-
-                      // Barra delgada de progreso (2.5 px) incrustada en la base de la miniatura
-                      if (tieneProgreso && !estaCompletado)
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: ClipRRect(
-                            borderRadius: const BorderRadius.vertical(
-                              bottom: Radius.circular(9),
-                            ),
-                            child: LinearProgressIndicator(
-                              value: porcentaje,
-                              backgroundColor: Colors.black54,
-                              valueColor: const AlwaysStoppedAnimation<Color>(
-                                ColoresApp.barraProgreso,
-                              ),
-                              minHeight: 2.5,
-                            ),
-                          ),
-                        ),
-                    ],
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3.5),
+          child: Material(
+            color: ColoresApp.fondoTarjeta.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(13),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: alPresionar,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: ColoresApp.bordeSutil,
+                    width: 0.9,
                   ),
                 ),
-                const SizedBox(width: 12),
-
-                // Título y metadatos de duración (sin peso/tamaño de archivo)
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(9, 8, 4, 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Text(
-                        video.nombreSinExtension,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: ColoresApp.textoPrincipal,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
-                          height: 1.25,
+                      // Miniatura 16:9 panorámica (114 x 64 px) con pastilla de duración y barra incrustada
+                      SizedBox(
+                        width: 114,
+                        height: 64,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(9),
+                              child: Container(
+                                color: ColoresApp.fondoSecundario,
+                                child: _construirImagenMiniatura(
+                                  tieneProgreso,
+                                  estaCompletado,
+                                ),
+                              ),
+                            ),
+
+                            // Micro-borde limpio
+                            Positioned.fill(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(9),
+                                  border: Border.all(
+                                    color: esFavorito
+                                        ? ColoresApp.acentoFavorito.withValues(
+                                            alpha: 0.42,
+                                          )
+                                        : ColoresApp.bordeSutil,
+                                    width: 1,
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                            // Badge sutil de favorito en esquina superior derecha
+                            if (esFavorito)
+                              Positioned(
+                                top: 4,
+                                right: 4,
+                                child: Container(
+                                  padding: const EdgeInsets.all(2.5),
+                                  decoration: BoxDecoration(
+                                    color: ColoresApp.fondoPastillaTiempo,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.star_rounded,
+                                    color: ColoresApp.acentoFavorito,
+                                    size: 11,
+                                  ),
+                                ),
+                              ),
+
+                            // Pastilla de duración en esquina inferior derecha
+                            if (duracionMs > 0)
+                              Positioned(
+                                bottom: 4,
+                                right: 4,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4.5,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: ColoresApp.fondoPastillaTiempo,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    textoDuracion,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 0.1,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+
+                            // Barra delgada de progreso incrustada en la base de la miniatura
+                            if (estaCompletado || tieneProgreso)
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                height: 2.5,
+                                child: ClipRRect(
+                                  borderRadius: const BorderRadius.vertical(
+                                    bottom: Radius.circular(9),
+                                  ),
+                                  child: ColoredBox(
+                                    color: Colors.black54,
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: FractionallySizedBox(
+                                        widthFactor: estaCompletado
+                                            ? 1.0
+                                            : porcentaje.clamp(0.0, 1.0),
+                                        heightFactor: 1.0,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: estaCompletado
+                                                ? ColoresApp.acentoVerde
+                                                : null,
+                                            gradient: estaCompletado
+                                                ? null
+                                                : const LinearGradient(
+                                                    colors: [
+                                                      ColoresApp.acentoPrimario,
+                                                      ColoresApp.acentoAmbar,
+                                                    ],
+                                                  ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      if (estaCompletado)
-                        Row(
+                      const SizedBox(width: 12),
+
+                      // Título y metadatos de duración (sin peso/tamaño de archivo)
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(
-                              Icons.check_circle_rounded,
-                              color: ColoresApp.acentoVerde,
-                              size: 13,
-                            ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                duracionMs > 0
-                                    ? 'Completado  •  $textoDuracion'
-                                    : 'Completado',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: ColoresApp.acentoVerde,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ),
-                          ],
-                        )
-                      else if (tieneProgreso)
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.play_circle_outline_rounded,
-                              color: ColoresApp.acentoAmbar,
-                              size: 13,
-                            ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                duracionMs > 0
-                                    ? '${video.tiempoGuardadoLegible} / $textoDuracion'
-                                    : video.tiempoGuardadoLegible,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: ColoresApp.acentoAmbar,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ),
-                          ],
-                        )
-                      else
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.schedule_rounded,
-                              color: ColoresApp.textoSecundario,
-                              size: 13,
-                            ),
-                            const SizedBox(width: 4),
                             Text(
-                              duracionMs > 0 ? textoDuracion : '--:--',
+                              video.nombreSinExtension,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: ColoresApp.textoSecundario,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                                color: ColoresApp.textoPrincipal,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                height: 1.25,
                               ),
                             ),
+                            const SizedBox(height: 5),
+                            if (estaCompletado)
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.check_circle_rounded,
+                                    color: ColoresApp.acentoVerde,
+                                    size: 13,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      duracionMs > 0
+                                          ? 'Completado  •  $textoDuracion'
+                                          : 'Completado',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: ColoresApp.acentoVerde,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w500,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else if (tieneProgreso)
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.play_circle_outline_rounded,
+                                    color: ColoresApp.acentoAmbar,
+                                    size: 13,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      duracionMs > 0
+                                          ? '${video.tiempoGuardadoLegible} / $textoDuracion'
+                                          : video.tiempoGuardadoLegible,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: ColoresApp.acentoAmbar,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.schedule_rounded,
+                                    color: ColoresApp.textoSecundario,
+                                    size: 13,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    duracionMs > 0 ? textoDuracion : '--:--',
+                                    style: const TextStyle(
+                                      color: ColoresApp.textoSecundario,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w500,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                           ],
                         ),
+                      ),
+
+                      // Menú contextual refinado (⋮)
+                      PopupMenuButton<String>(
+                        icon: const Icon(
+                          Icons.more_vert_rounded,
+                          color: ColoresApp.textoSecundario,
+                          size: 20,
+                        ),
+                        color: ColoresApp.fondoTarjetaElevada,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: const BorderSide(
+                            color: ColoresApp.bordeElevado,
+                            width: 1,
+                          ),
+                        ),
+                        onSelected: (opcion) => _manejarOpcionMenuVideo(
+                          context: context,
+                          opcion: opcion,
+                          video: video,
+                          alPresionar: alPresionar,
+                          alReiniciarProgreso: alReiniciarProgreso,
+                          alAlternarFavorito: alAlternarFavorito,
+                          alActualizar: alActualizar,
+                        ),
+                        itemBuilder: (ctx) => _construirOpcionesMenuVideo(
+                          video: video,
+                          estaCompletado: estaCompletado,
+                          tieneProgreso: tieneProgreso,
+                        ),
+                      ),
                     ],
                   ),
                 ),
-
-                // Menú contextual refinado (⋮)
-                PopupMenuButton<String>(
-                  icon: const Icon(
-                    Icons.more_vert_rounded,
-                    color: ColoresApp.textoSecundario,
-                    size: 20,
-                  ),
-                  color: ColoresApp.fondoTarjeta,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    side: const BorderSide(
-                      color: ColoresApp.bordeSutil,
-                      width: 1,
-                    ),
-                  ),
-                  onSelected: (opcion) => _manejarOpcionMenuVideo(
-                    context: context,
-                    opcion: opcion,
-                    video: video,
-                    alPresionar: alPresionar,
-                    alReiniciarProgreso: alReiniciarProgreso,
-                    alAlternarFavorito: alAlternarFavorito,
-                    alActualizar: alActualizar,
-                  ),
-                  itemBuilder: (ctx) => _construirOpcionesMenuVideo(
-                    video: video,
-                    estaCompletado: estaCompletado,
-                    tieneProgreso: tieneProgreso,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         );
@@ -632,206 +649,225 @@ class TarjetaVideoCuadricula extends StatelessWidget {
           textoMeta = duracionMs > 0 ? textoDuracion : '--:--';
         }
 
-        return InkWell(
-          onTap: alPresionar,
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            decoration: BoxDecoration(
-              color: ColoresApp.fondoTarjeta,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: estaCompletado
-                    ? ColoresApp.acentoVerde.withValues(alpha: 0.5)
-                    : (esFavorito
-                          ? const Color(0xFFFFD700).withValues(alpha: 0.5)
-                          : ColoresApp.bordeSutil),
-                width: 1,
+        return Material(
+          color: ColoresApp.fondoTarjeta,
+          borderRadius: BorderRadius.circular(13),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: alPresionar,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(
+                  color: esFavorito
+                      ? ColoresApp.acentoFavorito.withValues(alpha: 0.42)
+                      : ColoresApp.bordeSutil,
+                  width: 1,
+                ),
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Vista previa de miniatura 16:9 con duración y badges sobrepuestos
-                Expanded(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ClipRRect(
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(11),
-                        ),
-                        child: Container(
-                          color: ColoresApp.fondoSecundario,
-                          child: _construirImagen(tieneProgreso),
-                        ),
-                      ),
-
-                      // Insignia sutil de completado en cuadrícula
-                      if (estaCompletado)
-                        Positioned(
-                          top: 6,
-                          left: 6,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Vista previa de miniatura 16:9 con duración y progreso sobrepuestos
+                  Expanded(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ClipRRect(
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(12),
+                          ),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: ColoresApp.acentoVerde,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Icon(
-                              Icons.check_rounded,
-                              color: Colors.black,
-                              size: 11,
-                            ),
+                            color: ColoresApp.fondoSecundario,
+                            child: _construirImagen(tieneProgreso),
                           ),
                         ),
 
-                      // Duración en esquina inferior derecha estilo YouTube/Netflix
-                      if (duracionMs > 0)
-                        Positioned(
-                          bottom: 6,
-                          right: 6,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: ColoresApp.fondoPastillaTiempo,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              textoDuracion,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                          ),
-                        ),
-
-                      // Insignia de favorito
-                      if (esFavorito)
-                        Positioned(
-                          top: 6,
-                          right: 6,
-                          child: Container(
-                            padding: const EdgeInsets.all(3),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.7),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.star_rounded,
-                              color: Color(0xFFFFD700),
-                              size: 13,
-                            ),
-                          ),
-                        ),
-
-                      // Barra de progreso incrustada en la base de la miniatura
-                      if (tieneProgreso && !estaCompletado)
+                        // Scrim sutil en la base para legibilidad de pastillas
                         Positioned(
                           left: 0,
                           right: 0,
                           bottom: 0,
-                          child: LinearProgressIndicator(
-                            value: porcentaje,
-                            backgroundColor: Colors.black54,
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              ColoresApp.barraProgreso,
-                            ),
-                            minHeight: 2.5,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-
-                // Título y metadatos limpios (duración, sin tamaño de archivo)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        video.nombreSinExtension,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: ColoresApp.textoPrincipal,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          height: 1.25,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              textoMeta,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: estaCompletado
-                                    ? ColoresApp.acentoVerde
-                                    : (tieneProgreso
-                                          ? ColoresApp.acentoAmbar
-                                          : ColoresApp.textoSecundario),
-                                fontSize: 11,
-                                fontWeight: estaCompletado || tieneProgreso
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
+                          height: 36,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.transparent,
+                                  Colors.black.withValues(alpha: 0.55),
                                 ],
                               ),
                             ),
                           ),
-                          PopupMenuButton<String>(
-                            icon: const Icon(
-                              Icons.more_vert_rounded,
-                              size: 16,
-                              color: ColoresApp.textoSecundario,
-                            ),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                            tooltip: 'Opciones',
-                            color: ColoresApp.fondoTarjeta,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              side: const BorderSide(
-                                color: ColoresApp.bordeSutil,
-                                width: 1,
+                        ),
+
+                        // Duración en esquina inferior derecha estilo YouTube/Netflix
+                        if (duracionMs > 0)
+                          Positioned(
+                            bottom: 6,
+                            right: 6,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: ColoresApp.fondoPastillaTiempo,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                textoDuracion,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
                               ),
                             ),
-                            onSelected: (opcion) => _manejarOpcionMenuVideo(
-                              context: context,
-                              opcion: opcion,
-                              video: video,
-                              alPresionar: alPresionar,
-                              alReiniciarProgreso: alReiniciarProgreso,
-                              alAlternarFavorito: alAlternarFavorito,
-                              alActualizar: alActualizar,
-                            ),
-                            itemBuilder: (ctx) => _construirOpcionesMenuVideo(
-                              video: video,
-                              estaCompletado: estaCompletado,
-                              tieneProgreso: tieneProgreso,
+                          ),
+
+                        // Insignia de favorito
+                        if (esFavorito)
+                          Positioned(
+                            top: 6,
+                            right: 6,
+                            child: Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                color: ColoresApp.fondoPastillaTiempo,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.star_rounded,
+                                color: ColoresApp.acentoFavorito,
+                                size: 13,
+                              ),
                             ),
                           ),
-                        ],
-                      ),
-                    ],
+
+                        // Barra de progreso incrustada en la base de la miniatura
+                        if (estaCompletado || tieneProgreso)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            height: 2.5,
+                            child: ColoredBox(
+                              color: Colors.black54,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: FractionallySizedBox(
+                                  widthFactor: estaCompletado
+                                      ? 1.0
+                                      : porcentaje.clamp(0.0, 1.0),
+                                  heightFactor: 1.0,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: estaCompletado
+                                          ? ColoresApp.acentoVerde
+                                          : null,
+                                      gradient: estaCompletado
+                                          ? null
+                                          : const LinearGradient(
+                                              colors: [
+                                                ColoresApp.acentoPrimario,
+                                                ColoresApp.acentoAmbar,
+                                              ],
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+
+                  // Título y metadatos limpios (duración, sin tamaño de archivo)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          video.nombreSinExtension,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: ColoresApp.textoPrincipal,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            height: 1.25,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                textoMeta,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: estaCompletado
+                                      ? ColoresApp.acentoVerde
+                                      : (tieneProgreso
+                                            ? ColoresApp.acentoAmbar
+                                            : ColoresApp.textoSecundario),
+                                  fontSize: 11,
+                                  fontWeight: estaCompletado || tieneProgreso
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            PopupMenuButton<String>(
+                              icon: const Icon(
+                                Icons.more_vert_rounded,
+                                size: 16,
+                                color: ColoresApp.textoSecundario,
+                              ),
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              tooltip: 'Opciones',
+                              color: ColoresApp.fondoTarjetaElevada,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: const BorderSide(
+                                  color: ColoresApp.bordeElevado,
+                                  width: 1,
+                                ),
+                              ),
+                              onSelected: (opcion) => _manejarOpcionMenuVideo(
+                                context: context,
+                                opcion: opcion,
+                                video: video,
+                                alPresionar: alPresionar,
+                                alReiniciarProgreso: alReiniciarProgreso,
+                                alAlternarFavorito: alAlternarFavorito,
+                                alActualizar: alActualizar,
+                              ),
+                              itemBuilder: (ctx) => _construirOpcionesMenuVideo(
+                                video: video,
+                                estaCompletado: estaCompletado,
+                                tieneProgreso: tieneProgreso,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         );

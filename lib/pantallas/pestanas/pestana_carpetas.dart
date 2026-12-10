@@ -6,6 +6,7 @@ import '../../modelos/modelo_carpeta_video.dart';
 import '../../modelos/modelo_orden_videos.dart';
 import '../../servicios/servicio_almacenamiento_video.dart';
 import '../../servicios/servicio_preferencias.dart';
+import '../../widgets/micro_interacciones.dart';
 import '../../widgets/modal_orden_videos.dart';
 import '../../widgets/tarjeta_carpeta.dart';
 import '../../widgets/tarjeta_video.dart';
@@ -419,7 +420,10 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
             child: _modoTodasLasCarpetas
                 ? _construirVistaTodasLasCarpetas()
                 : AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 170),
+                    duration: duracionAnimacionSegura(
+                      context,
+                      const Duration(milliseconds: 170),
+                    ),
                     switchInCurve: Curves.easeOutCubic,
                     switchOutCurve: Curves.easeInCubic,
                     transitionBuilder: (child, animation) {
@@ -492,20 +496,24 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
                           _navegarADirectorio(seg.ruta, esRetroceso: esAtras),
                         );
                       },
-                      child: Container(
+                      child: AnimatedContainer(
+                        duration: duracionAnimacionSegura(
+                          context,
+                          const Duration(milliseconds: 160),
+                        ),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 4,
+                          horizontal: 8,
+                          vertical: 4.5,
                         ),
                         decoration: BoxDecoration(
                           color: i == segmentos.length - 1
-                              ? ColoresApp.fondoTarjeta
+                              ? ColoresApp.acentoPrimario.withValues(alpha: 0.16)
                               : Colors.transparent,
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(8),
                           border: i == segmentos.length - 1
                               ? Border.all(
-                                  color: ColoresApp.bordeSutil,
-                                  width: 0.8,
+                                  color: ColoresApp.bordeAcento,
+                                  width: 0.9,
                                 )
                               : null,
                         ),
@@ -516,8 +524,8 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
                                 ? ColoresApp.textoPrincipal
                                 : ColoresApp.textoSecundario,
                             fontWeight: i == segmentos.length - 1
-                                ? FontWeight.bold
-                                : FontWeight.normal,
+                                ? FontWeight.w700
+                                : FontWeight.w500,
                             fontSize: 12.5,
                           ),
                         ),

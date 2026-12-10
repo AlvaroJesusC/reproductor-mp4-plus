@@ -10,6 +10,7 @@ import '../servicios/servicio_permisos.dart';
 import '../servicios/servicio_preferencias.dart';
 import '../servicios/servicio_actualizador.dart';
 import '../widgets/dialogo_actualizacion.dart';
+import '../widgets/micro_interacciones.dart';
 import '../widgets/modal_opacidad_paneles.dart';
 import '../widgets/modal_orden_videos.dart';
 import '../modulos/pip/envoltorio_pip_scaffold.dart';
@@ -222,6 +223,33 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
       );
       _actualizarProgresoEnMemoria();
     }
+  }
+
+  /// Reanuda instantáneamente el último video en progreso desde cualquier pestaña.
+  Future<void> _reanudarUltimoVideo() async {
+    if (_videosRecientes.isEmpty || !mounted) return;
+    unawaited(HapticFeedback.selectionClick());
+    final ultimo = _videosRecientes.first;
+    await PantallaReproductor.abrir(
+      context,
+      ultimo,
+      listaReproduccion: _videosRecientes,
+      indiceInicial: 0,
+    );
+    if (mounted) {
+      unawaited(_actualizarProgresoEnMemoria());
+    }
+  }
+
+  String _subtituloContextual() {
+    return switch (_indicePestana) {
+      0 => _videosRecientes.isNotEmpty
+          ? 'Inicio · ${_videosRecientes.length} en progreso'
+          : 'Inicio · Tu cine personal',
+      1 => 'Biblioteca · ${_todosLosVideos.length} ${_todosLosVideos.length == 1 ? 'video' : 'videos'}',
+      2 => 'Carpetas · ${_carpetasVideos.length} ${_carpetasVideos.length == 1 ? 'colección' : 'colecciones'}',
+      _ => 'Ajustes · Preferencias',
+    };
   }
 
   /// Cambia de pestaña con animación suave o vuelve al inicio si ya estaba seleccionada.
@@ -506,212 +534,377 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
       );
     }
 
+    final duracionUi = duracionAnimacionSegura(
+      context,
+      const Duration(milliseconds: 200),
+    );
+    final mostrarReanudarRapido =
+        _videosRecientes.isNotEmpty &&
+        (_indicePestana == 1 || _indicePestana == 2);
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) => _manejarRetroceso(didPop),
       child: EnvoltorioPipScaffold(
         child: Scaffold(
           appBar: AppBar(
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(7),
+            toolbarHeight: 62,
+            title: Row(
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        ColoresApp.acentoPrimario,
+                        ColoresApp.acentoPrimarioOscuro,
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                      color: ColoresApp.acentoSecundario.withValues(
+                        alpha: 0.45,
+                      ),
+                      width: 0.8,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: ColoresApp.acentoPrimario.withValues(
+                          alpha: 0.32,
+                        ),
+                        blurRadius: 10,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.all(7.5),
+                    child: Icon(
+                      Icons.play_arrow_rounded,
+                      color: Colors.white,
+                      size: 19,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Reproductor MP4',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: ColoresApp.textoPrincipal,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 17,
+                          letterSpacing: 0.1,
+                          height: 1.15,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      AnimatedSwitcher(
+                        duration: duracionUi,
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, anim) {
+                          return FadeTransition(
+                            opacity: anim,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: const Offset(0, 0.25),
+                                end: Offset.zero,
+                              ).animate(anim),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: Align(
+                          key: ValueKey(_subtituloContextual()),
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            _subtituloContextual(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: ColoresApp.textoSecundario,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              letterSpacing: 0.1,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              AnimatedSwitcher(
+                duration: duracionUi,
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.9, end: 1.0).animate(anim),
+                    child: child,
+                  ),
+                ),
+                child: mostrarReanudarRapido
+                    ? Padding(
+                        key: const ValueKey('btn_reanudar_rapido'),
+                        padding: const EdgeInsetsDirectional.only(end: 4),
+                        child: EfectoPresionSuave(
+                          escalaPresionado: 0.94,
+                          child: Tooltip(
+                            message:
+                                'Reanudar: ${_videosRecientes.first.nombreSinExtension}',
+                            child: Material(
+                              color: ColoresApp.acentoPrimario.withValues(
+                                alpha: 0.16,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20),
+                                side: BorderSide(
+                                  color: ColoresApp.acentoSecundario.withValues(
+                                    alpha: 0.42,
+                                  ),
+                                  width: 1,
+                                ),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: _reanudarUltimoVideo,
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 6,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.play_arrow_rounded,
+                                        color: ColoresApp.acentoSecundario,
+                                        size: 16,
+                                      ),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'Reanudar',
+                                        style: TextStyle(
+                                          color: ColoresApp.textoPrincipal,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(key: ValueKey('sin_reanudar')),
+              ),
+              if (_estaActualizando)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 14),
+                  child: SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.1,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        ColoresApp.acentoSecundario,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                IconButton(
+                  icon: const Icon(Icons.refresh_rounded, size: 22),
+                  color: ColoresApp.textoSecundario,
+                  tooltip: 'Actualizar biblioteca',
+                  onPressed: () {
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(_cargarVideos(forzarLimpiezaCache: true));
+                  },
+                ),
+              const SizedBox(width: 4),
+            ],
+          ),
+          body: _estaCargando
+              ? const Center(
+                  child: CircularProgressIndicator(
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      ColoresApp.acentoPrimario,
+                    ),
+                  ),
+                )
+              : PageView(
+                  controller: _controladorPaginas,
+                  physics: const BouncingScrollPhysics(),
+                  onPageChanged: (idx) {
+                    if (_indicePestana != idx) {
+                      unawaited(HapticFeedback.selectionClick());
+                      setState(() {
+                        _indicePestana = idx;
+                      });
+                      if (idx == 0) {
+                        unawaited(_actualizarProgresoEnMemoria());
+                      }
+                    }
+                  },
+                  children: [
+                    PestanaRecientes(
+                      key: _clavePestanaRecientes,
+                      videosRecientes: _videosRecientes,
+                      todosLosVideos: _todosLosVideos,
+                      alActualizar: _actualizarProgresoEnMemoria,
+                    ),
+                    PestanaTodosLosVideos(
+                      key: _clavePestanaVideos,
+                      videos: _todosLosVideos,
+                      alRefrescar: () =>
+                          _cargarVideos(forzarLimpiezaCache: true),
+                      alActualizar: _actualizarProgresoEnMemoria,
+                    ),
+                    PestanaCarpetas(
+                      key: _clavePestanaCarpetas,
+                      carpetasGlobales: _carpetasVideos,
+                      alRefrescar: () =>
+                          _cargarVideos(forzarLimpiezaCache: true),
+                      alActualizar: _actualizarProgresoEnMemoria,
+                    ),
+                    PestanaAjustes(
+                      key: _clavePestanaAjustes,
+                      alElegirOrdenPredeterminado: _elegirOrdenPredeterminado,
+                      alCalibrarOpacidadPaneles: _calibrarOpacidadPaneles,
+                      alBuscarActualizaciones: _buscarActualizacionesManual,
+                    ),
+                  ],
+                ),
+          floatingActionButton: ValueListenableBuilder<EstadoPip>(
+            valueListenable: GestorPipGlobal.instancia.estadoPip,
+            builder: (context, estado, child) {
+              final visible =
+                  _indicePestana != 3 && estado != EstadoPip.minimizadoInApp;
+              return IgnorePointer(
+                ignoring: !visible,
+                child: AnimatedScale(
+                  scale: visible ? 1.0 : 0.72,
+                  duration: duracionUi,
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedOpacity(
+                    opacity: visible ? 1.0 : 0.0,
+                    duration: duracionUi,
+                    child: child,
+                  ),
+                ),
+              );
+            },
+            child: EfectoPresionSuave(
+              escalaPresionado: 0.92,
+              child: DecoratedBox(
                 decoration: BoxDecoration(
+                  shape: BoxShape.circle,
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
                       ColoresApp.acentoPrimario,
-                      Color(0xFFD61E47),
+                      ColoresApp.acentoPrimarioOscuro,
                     ],
                   ),
-                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: ColoresApp.acentoSecundario.withValues(alpha: 0.45),
+                    width: 1,
+                  ),
                   boxShadow: [
                     BoxShadow(
-                      color: ColoresApp.acentoPrimario.withValues(alpha: 0.35),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
+                      color: ColoresApp.acentoPrimario.withValues(alpha: 0.36),
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
                     ),
                   ],
                 ),
-                child: const Icon(
-                  Icons.play_arrow_rounded,
-                  color: Colors.white,
-                  size: 20,
+                child: FloatingActionButton(
+                  elevation: 0,
+                  highlightElevation: 0,
+                  backgroundColor: Colors.transparent,
+                  foregroundColor: Colors.white,
+                  shape: const CircleBorder(),
+                  tooltip: 'Abrir archivo de video',
+                  onPressed: _abrirSelectorManual,
+                  child: const Icon(Icons.folder_open_rounded, size: 23),
                 ),
               ),
-              const SizedBox(width: 12),
-              const Text(
-                'Reproductor MP4',
-                style: TextStyle(
-                  color: ColoresApp.textoPrincipal,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 19,
-                  letterSpacing: 0.2,
-                ),
-              ),
-            ],
+            ),
           ),
-          actions: [
-            if (_estaActualizando)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                child: SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      ColoresApp.acentoPrimario,
+          bottomNavigationBar: DecoratedBox(
+            decoration: const BoxDecoration(
+              border: Border(
+                top: BorderSide(color: ColoresApp.bordeSutil, width: 0.8),
+              ),
+            ),
+            child: NavigationBar(
+              selectedIndex: _indicePestana,
+              onDestinationSelected: _seleccionarPestana,
+              destinations: [
+                NavigationDestination(
+                  icon: Badge(
+                    isLabelVisible: _videosRecientes.isNotEmpty,
+                    label: Text('${_videosRecientes.length}'),
+                    backgroundColor: ColoresApp.acentoPrimario,
+                    textColor: Colors.white,
+                    child: const Icon(Icons.home_outlined),
+                  ),
+                  selectedIcon: Badge(
+                    isLabelVisible: _videosRecientes.isNotEmpty,
+                    label: Text('${_videosRecientes.length}'),
+                    backgroundColor: ColoresApp.acentoPrimario,
+                    textColor: Colors.white,
+                    child: const Icon(
+                      Icons.home_rounded,
+                      color: ColoresApp.acentoSecundario,
                     ),
                   ),
+                  label: 'Inicio',
                 ),
-              )
-            else
-              IconButton(
-                icon: const Icon(Icons.refresh_rounded),
-                tooltip: 'Actualizar lista',
-                onPressed: () => _cargarVideos(forzarLimpiezaCache: true),
-              ),
-          ],
-        ),
-        body: _estaCargando
-            ? const Center(
-                child: CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    ColoresApp.acentoPrimario,
+                const NavigationDestination(
+                  icon: Icon(Icons.video_library_outlined),
+                  selectedIcon: Icon(
+                    Icons.video_library_rounded,
+                    color: ColoresApp.acentoSecundario,
                   ),
+                  label: 'Videos',
                 ),
-              )
-            : PageView(
-                controller: _controladorPaginas,
-                physics: const BouncingScrollPhysics(),
-                onPageChanged: (idx) {
-                  if (_indicePestana != idx) {
-                    unawaited(HapticFeedback.selectionClick());
-                    setState(() {
-                      _indicePestana = idx;
-                    });
-                    if (idx == 0) {
-                      unawaited(_actualizarProgresoEnMemoria());
-                    }
-                  }
-                },
-                children: [
-                  PestanaRecientes(
-                    key: _clavePestanaRecientes,
-                    videosRecientes: _videosRecientes,
-                    alActualizar: _actualizarProgresoEnMemoria,
+                const NavigationDestination(
+                  icon: Icon(Icons.folder_outlined),
+                  selectedIcon: Icon(
+                    Icons.folder_rounded,
+                    color: ColoresApp.acentoSecundario,
                   ),
-                  PestanaTodosLosVideos(
-                    key: _clavePestanaVideos,
-                    videos: _todosLosVideos,
-                    alRefrescar: () => _cargarVideos(forzarLimpiezaCache: true),
-                    alActualizar: _actualizarProgresoEnMemoria,
+                  label: 'Carpetas',
+                ),
+                const NavigationDestination(
+                  icon: Icon(Icons.tune_outlined),
+                  selectedIcon: Icon(
+                    Icons.tune_rounded,
+                    color: ColoresApp.acentoSecundario,
                   ),
-                  PestanaCarpetas(
-                    key: _clavePestanaCarpetas,
-                    carpetasGlobales: _carpetasVideos,
-                    alRefrescar: () => _cargarVideos(forzarLimpiezaCache: true),
-                    alActualizar: _actualizarProgresoEnMemoria,
-                  ),
-                  PestanaAjustes(
-                    key: _clavePestanaAjustes,
-                    alElegirOrdenPredeterminado: _elegirOrdenPredeterminado,
-                    alCalibrarOpacidadPaneles: _calibrarOpacidadPaneles,
-                    alBuscarActualizaciones: _buscarActualizacionesManual,
-                  ),
-                ],
-              ),
-        floatingActionButton: _indicePestana == 3
-            ? null
-            : ValueListenableBuilder<EstadoPip>(
-          valueListenable: GestorPipGlobal.instancia.estadoPip,
-          builder: (context, estado, child) {
-            if (estado == EstadoPip.minimizadoInApp) {
-              return const SizedBox.shrink();
-            }
-            return child!;
-          },
-          child: Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: ColoresApp.acentoPrimario.withValues(alpha: 0.35),
-                  blurRadius: 14,
-                  spreadRadius: 1,
-                  offset: const Offset(0, 3),
+                  label: 'Ajustes',
                 ),
               ],
             ),
-            child: FloatingActionButton(
-              elevation: 0,
-              backgroundColor: ColoresApp.acentoPrimario,
-              foregroundColor: Colors.white,
-              shape: const CircleBorder(),
-              tooltip: 'Abrir archivo de video',
-              onPressed: _abrirSelectorManual,
-              child: const Icon(Icons.folder_open_rounded, size: 24),
-            ),
-          ),
-        ),
-        bottomNavigationBar: Container(
-          decoration: const BoxDecoration(
-            border: Border(
-              top: BorderSide(color: ColoresApp.bordeSutil, width: 0.8),
-            ),
-          ),
-          child: NavigationBar(
-            selectedIndex: _indicePestana,
-            onDestinationSelected: _seleccionarPestana,
-            destinations: [
-              NavigationDestination(
-                icon: Badge(
-                  isLabelVisible: _videosRecientes.isNotEmpty,
-                  label: Text('${_videosRecientes.length}'),
-                  backgroundColor: ColoresApp.acentoPrimario,
-                  child: const Icon(Icons.history_rounded),
-                ),
-                selectedIcon: Badge(
-                  isLabelVisible: _videosRecientes.isNotEmpty,
-                  label: Text('${_videosRecientes.length}'),
-                  backgroundColor: ColoresApp.acentoPrimario,
-                  child: const Icon(
-                    Icons.history_rounded,
-                    color: ColoresApp.acentoPrimario,
-                  ),
-                ),
-                label: 'Continuar',
-              ),
-              NavigationDestination(
-                icon: const Icon(Icons.movie_filter_outlined),
-                selectedIcon: const Icon(
-                  Icons.movie_filter_rounded,
-                  color: ColoresApp.acentoPrimario,
-                ),
-                label: 'Videos (${_todosLosVideos.length})',
-              ),
-              NavigationDestination(
-                icon: const Icon(Icons.folder_outlined),
-                selectedIcon: const Icon(
-                  Icons.folder_rounded,
-                  color: ColoresApp.acentoPrimario,
-                ),
-                label: 'Carpetas (${_carpetasVideos.length})',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.settings_outlined),
-                selectedIcon: Icon(
-                  Icons.settings_rounded,
-                  color: ColoresApp.acentoPrimario,
-                ),
-                label: 'Ajustes',
-              ),
-            ],
           ),
         ),
       ),
-    ),
-  );
+    );
 }
 }

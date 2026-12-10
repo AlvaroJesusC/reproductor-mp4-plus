@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'colores_app.dart';
 
-/// Configuración de temas visuales cinemáticos para el Reproductor MP4.
+/// Configuración de temas visuales cinemáticos (Nocturne Indigo OLED) para el Reproductor MP4.
 class TemasApp {
   static ThemeData get temaOscuroCine {
     return ThemeData(
@@ -10,10 +10,14 @@ class TemasApp {
       brightness: Brightness.dark,
       scaffoldBackgroundColor: ColoresApp.fondoPrincipal,
       primaryColor: ColoresApp.acentoPrimario,
+      splashColor: ColoresApp.acentoPrimario.withValues(alpha: 0.12),
+      highlightColor: Colors.white.withValues(alpha: 0.04),
       colorScheme: const ColorScheme.dark(
         primary: ColoresApp.acentoPrimario,
         secondary: ColoresApp.acentoSecundario,
+        tertiary: ColoresApp.acentoAmbar,
         surface: ColoresApp.fondoSecundario,
+        surfaceContainerHighest: ColoresApp.fondoTarjetaElevada,
         onSurface: ColoresApp.textoPrincipal,
         onPrimary: Colors.white,
         outline: ColoresApp.bordeSutil,
@@ -35,63 +39,69 @@ class TemasApp {
         ),
         titleTextStyle: TextStyle(
           color: ColoresApp.textoPrincipal,
-          fontSize: 20,
+          fontSize: 19,
           fontWeight: FontWeight.bold,
-          letterSpacing: 0.2,
+          letterSpacing: 0.15,
         ),
       ),
       cardTheme: CardThemeData(
         color: ColoresApp.fondoTarjeta,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           side: const BorderSide(color: ColoresApp.bordeSutil, width: 1),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
+        height: 66,
         backgroundColor: ColoresApp.fondoSecundario,
-        indicatorColor: ColoresApp.acentoPrimario.withValues(alpha: 0.15),
+        indicatorColor: ColoresApp.acentoPrimario.withValues(alpha: 0.18),
+        indicatorShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
         elevation: 0,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return const IconThemeData(
-              color: ColoresApp.acentoPrimario,
-              size: 26,
+              color: ColoresApp.acentoSecundario,
+              size: 24,
             );
           }
           return const IconThemeData(
             color: ColoresApp.textoSecundario,
-            size: 24,
+            size: 22,
           );
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return const TextStyle(
-              color: ColoresApp.acentoPrimario,
-              fontWeight: FontWeight.bold,
-              fontSize: 12,
+              color: ColoresApp.acentoSecundario,
+              fontWeight: FontWeight.w700,
+              fontSize: 11.5,
+              letterSpacing: 0.1,
             );
           }
           return const TextStyle(
             color: ColoresApp.textoSecundario,
-            fontWeight: FontWeight.normal,
-            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            fontSize: 11.5,
           );
         }),
       ),
-      sliderTheme: const SliderThemeData(
+      sliderTheme: SliderThemeData(
         activeTrackColor: ColoresApp.acentoPrimario,
         inactiveTrackColor: ColoresApp.barraFondo,
-        thumbColor: ColoresApp.acentoPrimario,
-        overlayColor: Color(0x33FF2A54),
+        thumbColor: ColoresApp.acentoSecundario,
+        overlayColor: ColoresApp.acentoPrimario.withValues(alpha: 0.22),
         trackHeight: 4,
-        thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6),
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: ColoresApp.fondoSecundario,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: ColoresApp.bordeSutil, width: 1),
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: ColoresApp.bordeElevado, width: 1),
         ),
         titleTextStyle: const TextStyle(
           color: ColoresApp.textoPrincipal,
@@ -100,15 +110,16 @@ class TemasApp {
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: ColoresApp.fondoTarjeta,
+        backgroundColor: ColoresApp.fondoTarjetaElevada,
         contentTextStyle: const TextStyle(
-          color: Colors.white,
-          fontSize: 14,
+          color: ColoresApp.textoPrincipal,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w500,
         ),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: const BorderSide(color: ColoresApp.bordeSutil, width: 1),
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: ColoresApp.bordeElevado, width: 1),
         ),
       ),
     );
