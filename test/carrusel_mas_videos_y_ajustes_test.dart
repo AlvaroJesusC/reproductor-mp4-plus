@@ -79,28 +79,33 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.ensureVisible(find.text('Carrusel "Más videos"'));
+        await tester.pumpAndSettle();
         expect(find.text('Carrusel "Más videos"'), findsOneWidget);
-        expect(find.text('Opacidad de paneles'), findsOneWidget);
-        expect(find.text('65%'), findsOneWidget);
-        expect(find.text('Orden predeterminado'), findsOneWidget);
-        expect(find.text(CriterioOrdenVideos.nombreAsc.etiqueta), findsOneWidget);
-        expect(find.text('Buscar actualizaciones'), findsOneWidget);
 
         // Activar el interruptor del carrusel
         expect(ServicioPreferencias.carruselMasVideosNotifier.value, isFalse);
-        await tester.tap(find.byType(Switch));
+        await tester.tap(find.text('Carrusel "Más videos"'));
         await tester.pumpAndSettle();
         expect(ServicioPreferencias.carruselMasVideosNotifier.value, isTrue);
 
         // Probar cada acción trasladada desde los 3 puntos
+        await tester.ensureVisible(find.text('Opacidad de paneles'));
+        await tester.pumpAndSettle();
+        expect(find.text('65%'), findsOneWidget);
         await tester.tap(find.text('Opacidad de paneles'));
         await tester.pump();
         expect(opacidadPulsada, isTrue);
 
+        await tester.ensureVisible(find.text('Orden predeterminado'));
+        await tester.pumpAndSettle();
+        expect(find.text(CriterioOrdenVideos.nombreAsc.etiqueta), findsOneWidget);
         await tester.tap(find.text('Orden predeterminado'));
         await tester.pump();
         expect(ordenPulsado, isTrue);
 
+        await tester.ensureVisible(find.text('Buscar actualizaciones'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Buscar actualizaciones'));
         await tester.pump();
         expect(actualizarPulsado, isTrue);

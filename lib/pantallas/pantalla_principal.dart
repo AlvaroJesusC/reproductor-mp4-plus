@@ -104,10 +104,9 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
   }
 
   Future<void> _verificarPermisosYRecargar() async {
-    // 0. Restaurar el orden predeterminado, la opacidad y el carrusel antes de pintar
+    // 0. Restaurar el orden predeterminado y preferencias reactivas antes de pintar
     final criterioOrden = await ServicioPreferencias.obtenerCriterioOrdenVideos();
-    unawaited(ServicioPreferencias.obtenerOpacidadPaneles());
-    unawaited(ServicioPreferencias.obtenerCarruselMasVideos());
+    unawaited(ServicioPreferencias.cargarPreferenciasAvanzadas());
 
     // 1. Cargar caché instantáneo (< 50ms) para que la pantalla NUNCA se quede en blanco
     final videosEnCache = await ServicioPreferencias.obtenerCacheBiblioteca();

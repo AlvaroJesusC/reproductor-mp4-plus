@@ -82,10 +82,182 @@ class PestanaAjustesState extends State<PestanaAjustes>
       ),
       padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 88),
       children: [
-        const _EncabezadoSeccionAjustes(titulo: 'Reproductor'),
+        const _EncabezadoSeccionAjustes(titulo: 'Reproductor · Audio y Subtítulos'),
         const SizedBox(height: 8),
         _TarjetaGrupoAjustes(
           children: [
+            ValueListenableBuilder<bool>(
+              valueListenable: ServicioPreferencias.estilizadoSubtitulosNotifier,
+              builder: (context, activo, _) {
+                return _FilaInterruptorAjuste(
+                  icono: Icons.text_fields_rounded,
+                  titulo: 'Estilizado de subtítulos en vivo',
+                  subtitulo:
+                      'Permite ajustar tamaño, altura, color, fondo y contorno desde el panel de subtítulos',
+                  valor: activo,
+                  alCambiar: (nuevoValor) {
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(
+                      ServicioPreferencias.guardarEstilizadoSubtitulos(
+                        nuevoValor,
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+            const _DivisorAjustes(),
+            ValueListenableBuilder<bool>(
+              valueListenable: ServicioPreferencias.modoNocheAudioNotifier,
+              builder: (context, activo, _) {
+                return _FilaInterruptorAjuste(
+                  icono: Icons.nightlight_round,
+                  titulo: 'Modo Noche de audio',
+                  subtitulo:
+                      'Normalización dinámica (dynaudnorm): nivela explosiones fuertes y realza diálogos bajos',
+                  valor: activo,
+                  alCambiar: (nuevoValor) {
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(
+                      ServicioPreferencias.guardarModoNocheAudio(nuevoValor),
+                    );
+                  },
+                );
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        const _EncabezadoSeccionAjustes(titulo: 'Reproductor · Interfaz y Controles'),
+        const SizedBox(height: 8),
+        _TarjetaGrupoAjustes(
+          children: [
+            ValueListenableBuilder<bool>(
+              valueListenable:
+                  ServicioPreferencias.controlesEnLineaPanelNotifier,
+              builder: (context, activo, _) {
+                return _FilaInterruptorAjuste(
+                  icono: Icons.tune_rounded,
+                  titulo: 'Controles rápidos en línea',
+                  subtitulo:
+                      'Muestra chips de velocidad, boost y Modo Noche directamente dentro del panel lateral',
+                  valor: activo,
+                  alCambiar: (nuevoValor) {
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(
+                      ServicioPreferencias.guardarControlesEnLineaPanel(
+                        nuevoValor,
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+            const _DivisorAjustes(),
+            ValueListenableBuilder<bool>(
+              valueListenable: ServicioPreferencias.badgesEstadoHudNotifier,
+              builder: (context, activo, _) {
+                return _FilaInterruptorAjuste(
+                  icono: Icons.label_important_outline_rounded,
+                  titulo: 'Insignias de estado en el HUD',
+                  subtitulo:
+                      'Muestra etiquetas rápidas cuando velocidad, boost, Modo Noche, bucle A-B o zoom están activos',
+                  valor: activo,
+                  alCambiar: (nuevoValor) {
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(
+                      ServicioPreferencias.guardarBadgesEstadoHud(nuevoValor),
+                    );
+                  },
+                );
+              },
+            ),
+            const _DivisorAjustes(),
+            ValueListenableBuilder<bool>(
+              valueListenable: ServicioPreferencias.horaYBateriaHudNotifier,
+              builder: (context, activo, _) {
+                return _FilaInterruptorAjuste(
+                  icono: Icons.battery_std_rounded,
+                  titulo: 'Hora y batería en pantalla completa',
+                  subtitulo:
+                      'Muestra discretamente la hora actual y el nivel de batería en la barra superior horizontal',
+                  valor: activo,
+                  alCambiar: (nuevoValor) {
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(
+                      ServicioPreferencias.guardarHoraYBateriaHud(nuevoValor),
+                    );
+                  },
+                );
+              },
+            ),
+            const _DivisorAjustes(),
+            ValueListenableBuilder<bool>(
+              valueListenable:
+                  ServicioPreferencias.busquedaFinaScrubberNotifier,
+              builder: (context, activo, _) {
+                return _FilaInterruptorAjuste(
+                  icono: Icons.linear_scale_rounded,
+                  titulo: 'Búsqueda fina en línea de tiempo',
+                  subtitulo:
+                      'Desliza hacia arriba al arrastrar la barra de progreso para buscar con precisión en videos largos',
+                  valor: activo,
+                  alCambiar: (nuevoValor) {
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(
+                      ServicioPreferencias.guardarBusquedaFinaScrubber(
+                        nuevoValor,
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+            const _DivisorAjustes(),
+            ValueListenableBuilder<bool>(
+              valueListenable:
+                  ServicioPreferencias.mostrarCapituloEnBarraNotifier,
+              builder: (context, activo, _) {
+                return _FilaInterruptorAjuste(
+                  icono: Icons.bookmarks_rounded,
+                  titulo: 'Capítulo actual sobre la barra',
+                  subtitulo:
+                      'Muestra el nombre del capítulo en curso sobre el scrubber para abrir la lista con un toque',
+                  valor: activo,
+                  alCambiar: (nuevoValor) {
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(
+                      ServicioPreferencias.guardarMostrarCapituloEnBarra(
+                        nuevoValor,
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+            const _DivisorAjustes(),
+            ValueListenableBuilder<bool>(
+              valueListenable:
+                  ServicioPreferencias.mostrarTiempoRestanteNotifier,
+              builder: (context, activo, _) {
+                return _FilaInterruptorAjuste(
+                  icono: Icons.schedule_rounded,
+                  titulo: 'Mostrar tiempo restante',
+                  subtitulo:
+                      'Alterna entre tiempo restante (-04:12) y duración total; también puedes tocar el reloj en el reproductor',
+                  valor: activo,
+                  alCambiar: (nuevoValor) {
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(
+                      ServicioPreferencias.guardarMostrarTiempoRestante(
+                        nuevoValor,
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+            const _DivisorAjustes(),
             ValueListenableBuilder<bool>(
               valueListenable: ServicioPreferencias.carruselMasVideosNotifier,
               builder: (context, activo, _) {
@@ -129,6 +301,28 @@ class PestanaAjustesState extends State<PestanaAjustes>
         const SizedBox(height: 8),
         _TarjetaGrupoAjustes(
           children: [
+            ValueListenableBuilder<bool>(
+              valueListenable:
+                  ServicioPreferencias.barraIndiceAlfabeticoNotifier,
+              builder: (context, activo, _) {
+                return _FilaInterruptorAjuste(
+                  icono: Icons.sort_by_alpha_rounded,
+                  titulo: 'Barra de índice alfabético (A–Z)',
+                  subtitulo:
+                      'Añade una barra lateral deslizable en Videos y Carpetas para localizar archivos por letra inicial',
+                  valor: activo,
+                  alCambiar: (nuevoValor) {
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(
+                      ServicioPreferencias.guardarBarraIndiceAlfabetico(
+                        nuevoValor,
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+            const _DivisorAjustes(),
             ValueListenableBuilder<CriterioOrdenVideos>(
               valueListenable: ServicioPreferencias.criterioOrdenNotifier,
               builder: (context, criterio, _) {

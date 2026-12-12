@@ -9,6 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_capitulo_video.dart';
 import '../../modelos/modelo_video.dart';
+import '../../servicios/servicio_preferencias.dart';
 
 /// Estado reactivo e inmutable de la burbuja de vista previa sobre la barra de progreso.
 class EstadoVistaPreviaScrubber {
@@ -176,6 +177,12 @@ class ControladorVistaPreviaScrubber {
   /// Evalúa el desplazamiento vertical para activar/desactivar búsqueda precisa.
   void alMoverPuntero(double punteroY) {
     if (_desechado || !_arrastrando) return;
+    if (!ServicioPreferencias.busquedaFinaScrubberNotifier.value) {
+      if (estado.value.enBusquedaFina) {
+        estado.value = estado.value.copiarCon(enBusquedaFina: false);
+      }
+      return;
+    }
     final subida = _punteroInicioY - punteroY;
     final actualFino = estado.value.enBusquedaFina;
 
@@ -485,10 +492,24 @@ class BurbujaVistaPreviaScrubber extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    _EtiquetaModoPrecision(
-                      enBusquedaFina: estado.enBusquedaFina,
+                    ValueListenableBuilder<bool>(
+                      valueListenable:
+                          ServicioPreferencias.busquedaFinaScrubberNotifier,
+                      builder: (context, busquedaFinaActiva, _) {
+                        if (!busquedaFinaActiva) {
+                          return const SizedBox.shrink();
+                        }
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _EtiquetaModoPrecision(
+                              enBusquedaFina: estado.enBusquedaFina,
+                            ),
+                            const SizedBox(height: 6),
+                          ],
+                        );
+                      },
                     ),
-                    const SizedBox(height: 6),
                     _TarjetaVideoPreview(
                       ancho: anchoTarjeta,
                       controladorVideoNotifier: controlador.controladorVideo,

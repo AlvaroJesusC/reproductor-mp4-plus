@@ -6,6 +6,7 @@ import '../../modelos/modelo_carpeta_video.dart';
 import '../../modelos/modelo_orden_videos.dart';
 import '../../servicios/servicio_almacenamiento_video.dart';
 import '../../servicios/servicio_preferencias.dart';
+import '../../widgets/barra_indice_alfabetico.dart';
 import '../../widgets/micro_interacciones.dart';
 import '../../widgets/modal_orden_videos.dart';
 import '../../widgets/tarjeta_carpeta.dart';
@@ -745,6 +746,12 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
       resultado.rutaActual,
     );
 
+    final nombresIndice = <String>[
+      for (final c in subcarpetas) c.nombre,
+      for (final v in videos) v.nombreSinExtension,
+    ];
+    const double altoEstimadoCarpeta = 71.0;
+
     return RefreshIndicator(
       color: ColoresApp.acentoPrimario,
       backgroundColor: ColoresApp.fondoSecundario,
@@ -758,84 +765,96 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
           );
         }
       },
-      child: Scrollbar(
-        controller: controladorScroll,
-        interactive: true,
-        radius: const Radius.circular(6),
-        thickness: 4,
-        child: CustomScrollView(
+      child: EnvoltorioBarraIndiceAlfabetico(
+        nombres: nombresIndice,
+        scrollController: controladorScroll,
+        ordenInverso: _criterioOrden == CriterioOrdenVideos.nombreDesc,
+        calcularOffsetParaIndice: (idx) {
+          if (idx < subcarpetas.length) {
+            return idx * altoEstimadoCarpeta;
+          }
+          return (subcarpetas.length * altoEstimadoCarpeta) +
+              ((idx - subcarpetas.length) * 86.0);
+        },
+        child: Scrollbar(
           controller: controladorScroll,
-          cacheExtent: 550,
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
-          slivers: [
-          // 1. LISTA DE SUBCARPETAS (Colecciones multimedia)
-          if (subcarpetas.isNotEmpty)
-            SliverList.builder(
-              itemCount: subcarpetas.length,
-              itemBuilder: (context, index) {
-                final subcarpeta = subcarpetas[index];
-                return RepaintBoundary(
-                  key: ValueKey(subcarpeta.ruta),
-                  child: TarjetaCarpeta(
-                    carpeta: subcarpeta,
-                    alPresionar: () {
-                      _navegarADirectorio(subcarpeta.ruta);
-                    },
-                  ),
-                );
-              },
+          interactive: true,
+          radius: const Radius.circular(6),
+          thickness: 4,
+          child: CustomScrollView(
+            controller: controladorScroll,
+            cacheExtent: 550,
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
             ),
-
-          // 2. LISTA DE VIDEOS EN EL NIVEL ACTUAL (SliverFixedExtentList para O(1) layout)
-          if (videos.isNotEmpty)
-            SliverFixedExtentList(
-              itemExtent: 86,
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  final video = videos[index];
+            slivers: [
+            // 1. LISTA DE SUBCARPETAS (Colecciones multimedia)
+            if (subcarpetas.isNotEmpty)
+              SliverList.builder(
+                itemCount: subcarpetas.length,
+                itemBuilder: (context, index) {
+                  final subcarpeta = subcarpetas[index];
                   return RepaintBoundary(
-                    key: ValueKey(video.ruta),
-                    child: TarjetaVideo(
-                      video: video,
-                      alPresionar: () async {
-                        await PantallaReproductor.abrir(
-                          context,
-                          video,
-                          listaReproduccion: videos,
-                          indiceInicial: index,
-                        );
-                        await ServicioPreferencias.enriquecerVideosConProgreso(
-                          videos,
-                        );
-                        if (mounted) {
-                          setState(() {});
-                          widget.alActualizar();
-                        }
-                      },
-                      alAlternarFavorito: () {
-                        if (mounted) {
-                          setState(() {});
-                          widget.alActualizar();
-                        }
-                      },
-                      alActualizar: () {
-                        if (mounted) {
-                          setState(() {});
-                          widget.alActualizar();
-                        }
+                    key: ValueKey(subcarpeta.ruta),
+                    child: TarjetaCarpeta(
+                      carpeta: subcarpeta,
+                      alPresionar: () {
+                        _navegarADirectorio(subcarpeta.ruta);
                       },
                     ),
                   );
                 },
-                childCount: videos.length,
               ),
-            ),
 
-          const SliverToBoxAdapter(child: SizedBox(height: 80)),
-        ],
-      ),
+            // 2. LISTA DE VIDEOS EN EL NIVEL ACTUAL (SliverFixedExtentList para O(1) layout)
+            if (videos.isNotEmpty)
+              SliverFixedExtentList(
+                itemExtent: 86,
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    final video = videos[index];
+                    return RepaintBoundary(
+                      key: ValueKey(video.ruta),
+                      child: TarjetaVideo(
+                        video: video,
+                        alPresionar: () async {
+                          await PantallaReproductor.abrir(
+                            context,
+                            video,
+                            listaReproduccion: videos,
+                            indiceInicial: index,
+                          );
+                          await ServicioPreferencias.enriquecerVideosConProgreso(
+                            videos,
+                          );
+                          if (mounted) {
+                            setState(() {});
+                            widget.alActualizar();
+                          }
+                        },
+                        alAlternarFavorito: () {
+                          if (mounted) {
+                            setState(() {});
+                            widget.alActualizar();
+                          }
+                        },
+                        alActualizar: () {
+                          if (mounted) {
+                            setState(() {});
+                            widget.alActualizar();
+                          }
+                        },
+                      ),
+                    );
+                  },
+                  childCount: videos.length,
+                ),
+              ),
+
+            const SliverToBoxAdapter(child: SizedBox(height: 80)),
+          ],
+        ),
+        ),
       ),
     );
   }
@@ -855,31 +874,38 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
       color: ColoresApp.acentoPrimario,
       backgroundColor: ColoresApp.fondoSecundario,
       onRefresh: widget.alRefrescar,
-      child: Scrollbar(
-        controller: _scrollControllerTodas,
-        interactive: true,
-        radius: const Radius.circular(6),
-        thickness: 4,
-        child: ListView.builder(
+      child: EnvoltorioBarraIndiceAlfabetico(
+        nombres: widget.carpetasGlobales
+            .map((c) => c.nombre)
+            .toList(growable: false),
+        scrollController: _scrollControllerTodas,
+        calcularOffsetParaIndice: (idx) => 8.0 + (idx * 71.0),
+        child: Scrollbar(
           controller: _scrollControllerTodas,
-          cacheExtent: 550,
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
+          interactive: true,
+          radius: const Radius.circular(6),
+          thickness: 4,
+          child: ListView.builder(
+            controller: _scrollControllerTodas,
+            cacheExtent: 550,
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            padding: const EdgeInsets.only(top: 8, bottom: 80),
+            itemCount: widget.carpetasGlobales.length,
+            itemBuilder: (context, index) {
+              final carpeta = widget.carpetasGlobales[index];
+              return RepaintBoundary(
+                key: ValueKey(carpeta.ruta),
+                child: TarjetaCarpeta(
+                  carpeta: carpeta,
+                  alPresionar: () {
+                    unawaited(_navegarADirectorio(carpeta.ruta));
+                  },
+                ),
+              );
+            },
           ),
-          padding: const EdgeInsets.only(top: 8, bottom: 80),
-          itemCount: widget.carpetasGlobales.length,
-          itemBuilder: (context, index) {
-            final carpeta = widget.carpetasGlobales[index];
-            return RepaintBoundary(
-              key: ValueKey(carpeta.ruta),
-              child: TarjetaCarpeta(
-                carpeta: carpeta,
-                alPresionar: () {
-                  unawaited(_navegarADirectorio(carpeta.ruta));
-                },
-              ),
-            );
-          },
         ),
       ),
     );

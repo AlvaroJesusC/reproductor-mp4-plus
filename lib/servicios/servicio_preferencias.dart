@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../modelos/modelo_estilo_subtitulos.dart';
 import '../modelos/modelo_orden_videos.dart';
 import '../modelos/modelo_video.dart';
 
@@ -74,6 +75,16 @@ class ServicioPreferencias {
     criterioOrdenNotifier.value = CriterioOrdenVideos.nombreAsc;
     opacidadPanelesNotifier.value = opacidadPanelesPorDefecto;
     carruselMasVideosNotifier.value = false;
+    estilizadoSubtitulosNotifier.value = true;
+    estiloSubtitulosNotifier.value = EstiloSubtitulos.porDefecto;
+    modoNocheAudioNotifier.value = false;
+    controlesEnLineaPanelNotifier.value = true;
+    badgesEstadoHudNotifier.value = true;
+    horaYBateriaHudNotifier.value = true;
+    busquedaFinaScrubberNotifier.value = true;
+    mostrarTiempoRestanteNotifier.value = true;
+    mostrarCapituloEnBarraNotifier.value = true;
+    barraIndiceAlfabeticoNotifier.value = true;
   }
 
   static Future<SharedPreferences> _obtenerInstancia() async {
@@ -639,5 +650,241 @@ class ServicioPreferencias {
       carruselMasVideosNotifier.value = activo;
     }
     return activo;
+  }
+
+  // ===================== ESTILIZADO DE SUBTÍTULOS EN VIVO =====================
+  static const String _prefClaveEstilizadoSubtitulos =
+      'estilizado_subtitulos_activo_v1';
+  static const String _prefClaveEstiloSubtitulosDatos =
+      'estilo_subtitulos_datos_v1';
+
+  static final ValueNotifier<bool> estilizadoSubtitulosNotifier =
+      ValueNotifier<bool>(true);
+
+  static final ValueNotifier<EstiloSubtitulos> estiloSubtitulosNotifier =
+      ValueNotifier<EstiloSubtitulos>(EstiloSubtitulos.porDefecto);
+
+  static Future<void> guardarEstilizadoSubtitulos(bool activo) async {
+    estilizadoSubtitulosNotifier.value = activo;
+    final prefs = await _obtenerInstancia();
+    await prefs.setBool(_prefClaveEstilizadoSubtitulos, activo);
+  }
+
+  static Future<bool> obtenerEstilizadoSubtitulos() async {
+    final prefs = await _obtenerInstancia();
+    final activo = prefs.getBool(_prefClaveEstilizadoSubtitulos) ?? true;
+    if (estilizadoSubtitulosNotifier.value != activo) {
+      estilizadoSubtitulosNotifier.value = activo;
+    }
+    return activo;
+  }
+
+  static Future<void> guardarEstiloSubtitulos(EstiloSubtitulos estilo) async {
+    final norm = estilo.normalizar();
+    estiloSubtitulosNotifier.value = norm;
+    final prefs = await _obtenerInstancia();
+    await prefs.setString(_prefClaveEstiloSubtitulosDatos, norm.aJson());
+  }
+
+  static Future<EstiloSubtitulos> obtenerEstiloSubtitulos() async {
+    final prefs = await _obtenerInstancia();
+    final estilo = EstiloSubtitulos.desdeJson(
+      prefs.getString(_prefClaveEstiloSubtitulosDatos),
+    );
+    if (estiloSubtitulosNotifier.value != estilo) {
+      estiloSubtitulosNotifier.value = estilo;
+    }
+    return estilo;
+  }
+
+  // ===================== MODO NOCHE DE AUDIO (DYNAUDNORM) =====================
+  static const String _prefClaveModoNocheAudio = 'modo_noche_audio_activo_v1';
+
+  static final ValueNotifier<bool> modoNocheAudioNotifier =
+      ValueNotifier<bool>(false);
+
+  static Future<void> guardarModoNocheAudio(bool activo) async {
+    modoNocheAudioNotifier.value = activo;
+    final prefs = await _obtenerInstancia();
+    await prefs.setBool(_prefClaveModoNocheAudio, activo);
+  }
+
+  static Future<bool> obtenerModoNocheAudio() async {
+    final prefs = await _obtenerInstancia();
+    final activo = prefs.getBool(_prefClaveModoNocheAudio) ?? false;
+    if (modoNocheAudioNotifier.value != activo) {
+      modoNocheAudioNotifier.value = activo;
+    }
+    return activo;
+  }
+
+  // ===================== CONTROLES EN LÍNEA EN PANEL LATERAL =====================
+  static const String _prefClaveControlesEnLineaPanel =
+      'controles_en_linea_panel_v1';
+
+  static final ValueNotifier<bool> controlesEnLineaPanelNotifier =
+      ValueNotifier<bool>(true);
+
+  static Future<void> guardarControlesEnLineaPanel(bool activo) async {
+    controlesEnLineaPanelNotifier.value = activo;
+    final prefs = await _obtenerInstancia();
+    await prefs.setBool(_prefClaveControlesEnLineaPanel, activo);
+  }
+
+  static Future<bool> obtenerControlesEnLineaPanel() async {
+    final prefs = await _obtenerInstancia();
+    final activo = prefs.getBool(_prefClaveControlesEnLineaPanel) ?? true;
+    if (controlesEnLineaPanelNotifier.value != activo) {
+      controlesEnLineaPanelNotifier.value = activo;
+    }
+    return activo;
+  }
+
+  // ===================== BADGES DE ESTADO ACTIVO EN HUD =====================
+  static const String _prefClaveBadgesEstadoHud = 'badges_estado_hud_v1';
+
+  static final ValueNotifier<bool> badgesEstadoHudNotifier =
+      ValueNotifier<bool>(true);
+
+  static Future<void> guardarBadgesEstadoHud(bool activo) async {
+    badgesEstadoHudNotifier.value = activo;
+    final prefs = await _obtenerInstancia();
+    await prefs.setBool(_prefClaveBadgesEstadoHud, activo);
+  }
+
+  static Future<bool> obtenerBadgesEstadoHud() async {
+    final prefs = await _obtenerInstancia();
+    final activo = prefs.getBool(_prefClaveBadgesEstadoHud) ?? true;
+    if (badgesEstadoHudNotifier.value != activo) {
+      badgesEstadoHudNotifier.value = activo;
+    }
+    return activo;
+  }
+
+  // ===================== HORA Y BATERÍA EN PANTALLA COMPLETA =====================
+  static const String _prefClaveHoraYBateriaHud = 'hora_bateria_hud_v1';
+
+  static final ValueNotifier<bool> horaYBateriaHudNotifier =
+      ValueNotifier<bool>(true);
+
+  static Future<void> guardarHoraYBateriaHud(bool activo) async {
+    horaYBateriaHudNotifier.value = activo;
+    final prefs = await _obtenerInstancia();
+    await prefs.setBool(_prefClaveHoraYBateriaHud, activo);
+  }
+
+  static Future<bool> obtenerHoraYBateriaHud() async {
+    final prefs = await _obtenerInstancia();
+    final activo = prefs.getBool(_prefClaveHoraYBateriaHud) ?? true;
+    if (horaYBateriaHudNotifier.value != activo) {
+      horaYBateriaHudNotifier.value = activo;
+    }
+    return activo;
+  }
+
+  // ===================== BÚSQUEDA FINA EN SCRUBBER =====================
+  static const String _prefClaveBusquedaFinaScrubber =
+      'busqueda_fina_scrubber_v1';
+
+  static final ValueNotifier<bool> busquedaFinaScrubberNotifier =
+      ValueNotifier<bool>(true);
+
+  static Future<void> guardarBusquedaFinaScrubber(bool activo) async {
+    busquedaFinaScrubberNotifier.value = activo;
+    final prefs = await _obtenerInstancia();
+    await prefs.setBool(_prefClaveBusquedaFinaScrubber, activo);
+  }
+
+  static Future<bool> obtenerBusquedaFinaScrubber() async {
+    final prefs = await _obtenerInstancia();
+    final activo = prefs.getBool(_prefClaveBusquedaFinaScrubber) ?? true;
+    if (busquedaFinaScrubberNotifier.value != activo) {
+      busquedaFinaScrubberNotifier.value = activo;
+    }
+    return activo;
+  }
+
+  // ===================== TIEMPO RESTANTE VS DURACIÓN TOTAL =====================
+  static const String _prefClaveMostrarTiempoRestante =
+      'mostrar_tiempo_restante_hud_v1';
+
+  static final ValueNotifier<bool> mostrarTiempoRestanteNotifier =
+      ValueNotifier<bool>(true);
+
+  static Future<void> guardarMostrarTiempoRestante(bool restante) async {
+    mostrarTiempoRestanteNotifier.value = restante;
+    final prefs = await _obtenerInstancia();
+    await prefs.setBool(_prefClaveMostrarTiempoRestante, restante);
+  }
+
+  static Future<bool> obtenerMostrarTiempoRestante() async {
+    final prefs = await _obtenerInstancia();
+    final restante = prefs.getBool(_prefClaveMostrarTiempoRestante) ?? true;
+    if (mostrarTiempoRestanteNotifier.value != restante) {
+      mostrarTiempoRestanteNotifier.value = restante;
+    }
+    return restante;
+  }
+
+  // ===================== CAPÍTULO ACTUAL SOBRE LA BARRA =====================
+  static const String _prefClaveMostrarCapituloEnBarra =
+      'mostrar_capitulo_en_barra_v1';
+
+  static final ValueNotifier<bool> mostrarCapituloEnBarraNotifier =
+      ValueNotifier<bool>(true);
+
+  static Future<void> guardarMostrarCapituloEnBarra(bool activo) async {
+    mostrarCapituloEnBarraNotifier.value = activo;
+    final prefs = await _obtenerInstancia();
+    await prefs.setBool(_prefClaveMostrarCapituloEnBarra, activo);
+  }
+
+  static Future<bool> obtenerMostrarCapituloEnBarra() async {
+    final prefs = await _obtenerInstancia();
+    final activo = prefs.getBool(_prefClaveMostrarCapituloEnBarra) ?? true;
+    if (mostrarCapituloEnBarraNotifier.value != activo) {
+      mostrarCapituloEnBarraNotifier.value = activo;
+    }
+    return activo;
+  }
+
+  // ===================== BARRA LATERAL ALFABÉTICA (ÍNDICE A-Z) =====================
+  static const String _prefClaveBarraIndiceAlfabetico =
+      'barra_indice_alfabetico_v1';
+
+  static final ValueNotifier<bool> barraIndiceAlfabeticoNotifier =
+      ValueNotifier<bool>(true);
+
+  static Future<void> guardarBarraIndiceAlfabetico(bool activo) async {
+    barraIndiceAlfabeticoNotifier.value = activo;
+    final prefs = await _obtenerInstancia();
+    await prefs.setBool(_prefClaveBarraIndiceAlfabetico, activo);
+  }
+
+  static Future<bool> obtenerBarraIndiceAlfabetico() async {
+    final prefs = await _obtenerInstancia();
+    final activo = prefs.getBool(_prefClaveBarraIndiceAlfabetico) ?? true;
+    if (barraIndiceAlfabeticoNotifier.value != activo) {
+      barraIndiceAlfabeticoNotifier.value = activo;
+    }
+    return activo;
+  }
+
+  /// Hidrata en paralelo todas las preferencias reactivas de UI y reproducción.
+  static Future<void> cargarPreferenciasAvanzadas() async {
+    await Future.wait([
+      obtenerOpacidadPaneles(),
+      obtenerCarruselMasVideos(),
+      obtenerEstilizadoSubtitulos(),
+      obtenerEstiloSubtitulos(),
+      obtenerModoNocheAudio(),
+      obtenerControlesEnLineaPanel(),
+      obtenerBadgesEstadoHud(),
+      obtenerHoraYBateriaHud(),
+      obtenerBusquedaFinaScrubber(),
+      obtenerMostrarTiempoRestante(),
+      obtenerMostrarCapituloEnBarra(),
+      obtenerBarraIndiceAlfabetico(),
+    ]);
   }
 }

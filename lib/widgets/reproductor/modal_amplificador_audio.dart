@@ -19,18 +19,26 @@ class ModalAmplificadorAudio extends StatefulWidget {
   /// Indica si el gesto vertical de volumen permite subir por encima de `100%`.
   final bool boostEnGestoHabilitado;
 
+  /// Indica si el filtro de normalización dinámica (Modo Noche) está activo.
+  final bool modoNocheActivo;
+
   /// Callback en vivo cuando cambia el factor de amplificación (`1.0..2.0`).
   final ValueChanged<double> alCambiarBoost;
 
   /// Callback cuando cambia la preferencia de permitir Boost desde el gesto.
   final ValueChanged<bool> alCambiarBoostEnGesto;
 
+  /// Callback opcional para alternar Modo Noche (`dynaudnorm`) en vivo.
+  final ValueChanged<bool>? alCambiarModoNoche;
+
   const ModalAmplificadorAudio({
     super.key,
     required this.boostActual,
     required this.boostEnGestoHabilitado,
+    this.modoNocheActivo = false,
     required this.alCambiarBoost,
     required this.alCambiarBoostEnGesto,
+    this.alCambiarModoNoche,
   });
 
   /// Muestra el panel del amplificador acoplado a la derecha o abajo.
@@ -38,8 +46,10 @@ class ModalAmplificadorAudio extends StatefulWidget {
     BuildContext context, {
     required double boostActual,
     required bool boostEnGestoHabilitado,
+    bool modoNocheActivo = false,
     required ValueChanged<double> alCambiarBoost,
     required ValueChanged<bool> alCambiarBoostEnGesto,
+    ValueChanged<bool>? alCambiarModoNoche,
   }) {
     return PanelAcopladoReproductor.mostrar<void>(
       context,
@@ -48,8 +58,10 @@ class ModalAmplificadorAudio extends StatefulWidget {
       builder: (_) => ModalAmplificadorAudio(
         boostActual: boostActual,
         boostEnGestoHabilitado: boostEnGestoHabilitado,
+        modoNocheActivo: modoNocheActivo,
         alCambiarBoost: alCambiarBoost,
         alCambiarBoostEnGesto: alCambiarBoostEnGesto,
+        alCambiarModoNoche: alCambiarModoNoche,
       ),
     );
   }
@@ -61,12 +73,14 @@ class ModalAmplificadorAudio extends StatefulWidget {
 class _ModalAmplificadorAudioState extends State<ModalAmplificadorAudio> {
   late double _boost;
   late bool _boostEnGesto;
+  late bool _modoNoche;
 
   @override
   void initState() {
     super.initState();
     _boost = LogicaAmplificadorAudio.normalizarBoost(widget.boostActual);
     _boostEnGesto = widget.boostEnGestoHabilitado;
+    _modoNoche = widget.modoNocheActivo;
   }
 
   bool get _estaAmplificado => LogicaAmplificadorAudio.estaActivo(_boost);
@@ -100,6 +114,14 @@ class _ModalAmplificadorAudioState extends State<ModalAmplificadorAudio> {
       _boostEnGesto = valor;
     });
     widget.alCambiarBoostEnGesto(valor);
+  }
+
+  void _alternarModoNoche(bool valor) {
+    unawaited(HapticFeedback.selectionClick());
+    setState(() {
+      _modoNoche = valor;
+    });
+    widget.alCambiarModoNoche?.call(valor);
   }
 
   @override
@@ -409,6 +431,78 @@ class _ModalAmplificadorAudioState extends State<ModalAmplificadorAudio> {
               ),
             ),
           ),
+
+          if (widget.alCambiarModoNoche != null) ...[
+            const SizedBox(height: 8),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () => _alternarModoNoche(!_modoNoche),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _modoNoche
+                        ? ColoresApp.acentoAzul.withValues(alpha: 0.14)
+                        : Colors.black.withValues(alpha: 0.24),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: _modoNoche
+                          ? ColoresApp.acentoAzul.withValues(alpha: 0.40)
+                          : Colors.white.withValues(alpha: 0.10),
+                      width: 0.8,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.nightlight_round,
+                        color: _modoNoche
+                            ? ColoresApp.acentoAzul
+                            : Colors.white70,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Modo Noche (diálogos claros)',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            SizedBox(height: 1),
+                            Text(
+                              'Nivela explosiones y realza voces bajas',
+                              style: TextStyle(
+                                color: Colors.white54,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch.adaptive(
+                        value: _modoNoche,
+                        activeThumbColor: ColoresApp.acentoAzul,
+                        activeTrackColor: ColoresApp.acentoAzul.withValues(
+                          alpha: 0.35,
+                        ),
+                        onChanged: _alternarModoNoche,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
 
           if (_esNivelAlto) ...[
             const SizedBox(height: 8),

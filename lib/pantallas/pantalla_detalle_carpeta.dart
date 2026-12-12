@@ -4,6 +4,7 @@ import '../modelos/modelo_carpeta_video.dart';
 import '../modelos/modelo_orden_videos.dart';
 import '../modelos/modelo_video.dart';
 import '../servicios/servicio_preferencias.dart';
+import '../widgets/barra_indice_alfabetico.dart';
 import '../widgets/modal_orden_videos.dart';
 import '../widgets/tarjeta_video.dart';
 import 'pantalla_reproductor.dart';
@@ -19,6 +20,7 @@ class PantallaDetalleCarpeta extends StatefulWidget {
 }
 
 class _PantallaDetalleCarpetaState extends State<PantallaDetalleCarpeta> {
+  final ScrollController _scrollController = ScrollController();
   late CriterioOrdenVideos _criterioOrden;
   late List<ModeloVideo> _videosOrdenados;
 
@@ -37,6 +39,7 @@ class _PantallaDetalleCarpetaState extends State<PantallaDetalleCarpeta> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     ServicioPreferencias.criterioOrdenNotifier.removeListener(
       _alCambiarCriterioGlobal,
     );
@@ -104,14 +107,21 @@ class _PantallaDetalleCarpetaState extends State<PantallaDetalleCarpeta> {
           ),
         ],
       ),
-      body: ListView.builder(
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        cacheExtent: 500,
-        itemCount: videos.length,
-        itemBuilder: (context, index) {
+      body: EnvoltorioBarraIndiceAlfabetico(
+        nombres: videos.map((v) => v.nombreSinExtension).toList(growable: false),
+        scrollController: _scrollController,
+        ordenInverso: _criterioOrden == CriterioOrdenVideos.nombreDesc,
+        calcularOffsetParaIndice: (idx) => 8.0 + (idx * 86.0),
+        child: ListView.builder(
+          controller: _scrollController,
+          itemExtent: 86,
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          cacheExtent: 500,
+          itemCount: videos.length,
+          itemBuilder: (context, index) {
           final video = videos[index];
           return RepaintBoundary(
             key: ValueKey(video.ruta),
@@ -143,6 +153,7 @@ class _PantallaDetalleCarpetaState extends State<PantallaDetalleCarpeta> {
             ),
           );
         },
+        ),
       ),
     );
   }

@@ -12,6 +12,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../constantes/colores_app.dart';
 import '../modelos/modelo_capitulo_video.dart';
+import '../modelos/modelo_estilo_subtitulos.dart';
 import '../modelos/modelo_opciones_reproduccion.dart';
 import '../modelos/modelo_orden_videos.dart';
 import '../modelos/modelo_pista_media.dart';
@@ -339,8 +340,23 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         _boostEnGestoHabilitado = habilitado;
       }
     });
-    unawaited(ServicioPreferencias.obtenerOpacidadPaneles());
-    unawaited(ServicioPreferencias.obtenerCarruselMasVideos());
+    unawaited(
+      ServicioPreferencias.cargarPreferenciasAvanzadas().then((_) {
+        if (!mounted || _estaSaliendo) return;
+        unawaited(_aplicarEstiloSubtitulosAlMotor());
+        unawaited(
+          _aplicarModoNocheAlMotor(
+            ServicioPreferencias.modoNocheAudioNotifier.value,
+          ),
+        );
+      }),
+    );
+    ServicioPreferencias.estilizadoSubtitulosNotifier.addListener(
+      _alCambiarEstilizadoSubtitulosGlobal,
+    );
+    ServicioPreferencias.modoNocheAudioNotifier.addListener(
+      _alCambiarModoNocheGlobal,
+    );
 
     // Escuchar cambios de estado en PiP nativo de Android para ocultar controles o restaurarlos
     _subscripcionPipNativo = ServicioPipNativo.streamEstadoPip.listen((status) {
@@ -838,6 +854,10 @@ class _PantallaReproductorState extends State<PantallaReproductor>
               _desfaseAudioSegundos.toStringAsFixed(3),
             );
           }
+          await _aplicarEstiloSubtitulosAlMotor();
+          await _aplicarModoNocheAlMotor(
+            ServicioPreferencias.modoNocheAudioNotifier.value,
+          );
         }
       } catch (_) {}
 
@@ -1988,6 +2008,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         alSeleccionarSubtitulo: _seleccionarPistaSubtitulo,
         alCargarSubtituloExterno: _cargarSubtituloExterno,
         alAbrirSincronizacion: _mostrarModalSincronizacion,
+        alCambiarEstiloSubtitulos: _cambiarEstiloSubtitulosEnVivo,
         alRecargarPistas: () => _cargarPistasDesdeMotor(
           mostrarCarga: true,
           forzarReescaneoLocal: true,
@@ -2398,7 +2419,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     });
   }
 
-  /// Muestra el panel acoplado de sincronización fina de audio y subtítulos sin tapar el video.
+  /// Muestra el panel acoplado de amplificador de audio y Modo Noche sin tapar el video.
   void _mostrarModalAmplificadorAudio() {
     if (!_estaInicializado || _estaSaliendo) return;
     _ocultarControlesParaPanel();
@@ -2407,10 +2428,74 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         context,
         boostActual: _boostAudioActual,
         boostEnGestoHabilitado: _boostEnGestoHabilitado,
+        modoNocheActivo: ServicioPreferencias.modoNocheAudioNotifier.value,
         alCambiarBoost: _cambiarBoostAudioManual,
         alCambiarBoostEnGesto: _cambiarBoostEnGestoHabilitado,
+        alCambiarModoNoche: _cambiarModoNocheAudio,
       ),
     );
+  }
+
+  void _alCambiarEstilizadoSubtitulosGlobal() {
+    if (!mounted || _estaSaliendo) return;
+    unawaited(_aplicarEstiloSubtitulosAlMotor());
+  }
+
+  void _alCambiarModoNocheGlobal() {
+    if (!mounted || _estaSaliendo) return;
+    final activo = ServicioPreferencias.modoNocheAudioNotifier.value;
+    setState(() {});
+    unawaited(_aplicarModoNocheAlMotor(activo));
+  }
+
+  void _cambiarEstiloSubtitulosEnVivo(EstiloSubtitulos nuevoEstilo) {
+    unawaited(_aplicarEstiloSubtitulosAlMotor(estiloForzado: nuevoEstilo));
+  }
+
+  /// Aplica el estilo de subtítulos configurado (o los valores nativos si el ajuste está desactivado).
+  Future<void> _aplicarEstiloSubtitulosAlMotor({
+    EstiloSubtitulos? estiloForzado,
+  }) async {
+    if (!_reproductorCreado || _estaSaliendo) return;
+    try {
+      final dynamic platform = _reproductor.platform;
+      if (platform == null) return;
+      final habilitado =
+          ServicioPreferencias.estilizadoSubtitulosNotifier.value;
+      final propiedades = habilitado
+          ? (estiloForzado ?? ServicioPreferencias.estiloSubtitulosNotifier.value)
+                .aPropiedadesMpv()
+          : EstiloSubtitulos.propiedadesMpvPorDefecto();
+      for (final entrada in propiedades.entries) {
+        try {
+          await platform.setProperty(entrada.key, entrada.value);
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  void _cambiarModoNocheAudio(bool activo) {
+    unawaited(
+      ServicioPreferencias.guardarModoNocheAudio(activo).catchError((_) {}),
+    );
+    unawaited(_aplicarModoNocheAlMotor(activo));
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  /// Activa o desactiva la normalización dinámica de audio (`dynaudnorm`) en `libmpv`
+  /// para nivelar explosiones fuertes y realzar diálogos bajos.
+  Future<void> _aplicarModoNocheAlMotor(bool activo) async {
+    if (!_reproductorCreado || _estaSaliendo) return;
+    try {
+      final dynamic platform = _reproductor.platform;
+      if (platform == null) return;
+      await platform.setProperty(
+        'af',
+        activo ? 'lavfi=[dynaudnorm=f=150:g=15:p=0.9:m=5]' : '',
+      );
+    } catch (_) {}
   }
 
   void _cambiarBoostAudioManual(double nuevoBoost) {
@@ -3449,6 +3534,12 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _temporizadorPausaSegundoPlano?.cancel();
     _subscripcionPipNativo?.cancel();
     _subscripcionCierrePipNativo?.cancel();
+    ServicioPreferencias.estilizadoSubtitulosNotifier.removeListener(
+      _alCambiarEstilizadoSubtitulosGlobal,
+    );
+    ServicioPreferencias.modoNocheAudioNotifier.removeListener(
+      _alCambiarModoNocheGlobal,
+    );
     WidgetsBinding.instance.removeObserver(this);
     _temporizadorOcultarControles?.cancel();
     _temporizadorOcultarOSD?.cancel();
@@ -3770,6 +3861,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                         pantallaBloqueada: _pantallaBloqueada,
                         velocidadActual: _velocidadActual,
                         boostAudioActual: _boostAudioActual,
+                        modoNocheActivo:
+                            ServicioPreferencias.modoNocheAudioNotifier.value,
                         aspectoActual: _aspectoActual,
                         esPantallaCompletaHorizontal: esHorizontal,
                         esFavorito: _videoActual.esFavorito,
@@ -3817,8 +3910,11 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                             ),
                           );
                         },
+                        alCambiarVelocidadRapida: _cambiarVelocidad,
                         alMostrarAmplificadorAudio:
                             _mostrarModalAmplificadorAudio,
+                        alCambiarBoostRapido: _cambiarBoostAudioManual,
+                        alCambiarModoNoche: _cambiarModoNocheAudio,
                         alMostrarModalAspecto: () {
                           _ocultarControlesParaPanel();
                           unawaited(

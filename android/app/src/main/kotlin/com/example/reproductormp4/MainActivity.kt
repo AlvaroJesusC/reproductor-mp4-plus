@@ -1,9 +1,12 @@
 package com.example.reproductormp4
 
 import android.app.PictureInPictureParams
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.MediaMetadataRetriever
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -17,8 +20,10 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val CANAL_PIP = "com.example.reproductormp4/pip"
     private val CANAL_METADATOS = "com.example.reproductormp4/metadatos"
+    private val CANAL_SISTEMA = "com.example.reproductormp4/sistema"
     private var canalMetodos: MethodChannel? = null
     private var canalMetadatos: MethodChannel? = null
+    private var canalSistema: MethodChannel? = null
     private val ejecutorMetadatos: ExecutorService = Executors.newFixedThreadPool(3)
     private val manejadorPrincipal = Handler(Looper.getMainLooper())
     private var autoPipHabilitado = false
@@ -84,6 +89,40 @@ class MainActivity : FlutterActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+
+        canalSistema = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CANAL_SISTEMA)
+        canalSistema?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "obtenerEstadoBateria" -> {
+                    result.success(obtenerEstadoBateria())
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun obtenerEstadoBateria(): Map<String, Any> {
+        return try {
+            val intentFiltro = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            val estadoIntent = applicationContext.registerReceiver(null, intentFiltro)
+            val nivel = estadoIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val escala = estadoIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+            val porcentaje = if (nivel >= 0 && escala > 0) {
+                ((nivel * 100) / escala).coerceIn(0, 100)
+            } else {
+                val bm = getSystemService(BATTERY_SERVICE) as? BatteryManager
+                bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.coerceIn(0, 100) ?: -1
+            }
+            val estadoCarga = estadoIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val cargando = estadoCarga == BatteryManager.BATTERY_STATUS_CHARGING ||
+                estadoCarga == BatteryManager.BATTERY_STATUS_FULL
+            mapOf(
+                "porcentaje" to porcentaje,
+                "cargando" to cargando
+            )
+        } catch (_: Exception) {
+            mapOf("porcentaje" to -1, "cargando" to false)
         }
     }
 

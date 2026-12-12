@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_capitulo_video.dart';
 import '../../modelos/modelo_opciones_reproduccion.dart';
 import '../../modelos/modelo_video.dart';
+import '../../servicios/servicio_preferencias.dart';
+import '../../servicios/servicio_sistema_hud.dart';
 import 'panel_lateral_opciones.dart';
 import 'vista_previa_scrubber.dart';
 
@@ -16,6 +20,7 @@ class ControlesReproductor extends StatelessWidget {
   final bool pantallaBloqueada;
   final double velocidadActual;
   final double boostAudioActual;
+  final bool modoNocheActivo;
   final ModoRelacionAspecto aspectoActual;
   final bool esPantallaCompletaHorizontal;
   final bool esFavorito;
@@ -32,7 +37,10 @@ class ControlesReproductor extends StatelessWidget {
   final VoidCallback alRegresar;
   final VoidCallback alAlternarBloqueo;
   final VoidCallback alMostrarModalVelocidad;
+  final ValueChanged<double>? alCambiarVelocidadRapida;
   final VoidCallback? alMostrarAmplificadorAudio;
+  final ValueChanged<double>? alCambiarBoostRapido;
+  final ValueChanged<bool>? alCambiarModoNoche;
   final VoidCallback alMostrarModalAspecto;
   final VoidCallback alMostrarModalPistas;
   final VoidCallback alAlternarOrientacion;
@@ -68,6 +76,7 @@ class ControlesReproductor extends StatelessWidget {
     required this.pantallaBloqueada,
     required this.velocidadActual,
     this.boostAudioActual = 1.0,
+    this.modoNocheActivo = false,
     required this.aspectoActual,
     required this.esPantallaCompletaHorizontal,
     this.esFavorito = false,
@@ -90,7 +99,10 @@ class ControlesReproductor extends StatelessWidget {
     required this.alRegresar,
     required this.alAlternarBloqueo,
     required this.alMostrarModalVelocidad,
+    this.alCambiarVelocidadRapida,
     this.alMostrarAmplificadorAudio,
+    this.alCambiarBoostRapido,
+    this.alCambiarModoNoche,
     required this.alMostrarModalAspecto,
     required this.alMostrarModalPistas,
     required this.alAlternarOrientacion,
@@ -129,8 +141,11 @@ class ControlesReproductor extends StatelessWidget {
       child: SafeArea(
         child: Column(
           children: [
-            // 1. BARRA SUPERIOR (Regresar, Título, Favorito, Screenshot, Sleep Timer)
+            // 1. BARRA SUPERIOR (Regresar, Título, Hora/Batería, Favorito, Screenshot, Sleep Timer)
             RepaintBoundary(child: _construirBarraSuperior(context)),
+
+            // 1.5 INSIGNIAS DE ESTADO ACTIVO (Velocidad, Boost, Modo Noche, Bucle A-B, Zoom)
+            RepaintBoundary(child: _construirBadgesEstadoHud()),
 
             // 2. CONTROLES CENTRALES DESTACADOS (Anterior, -10s, Play/Pause 60px, +10s, Siguiente)
             Expanded(
@@ -204,6 +219,13 @@ class ControlesReproductor extends StatelessWidget {
             ),
           ),
 
+          // Indicador discreto de hora y batería en pantalla completa horizontal
+          if (esPantallaCompletaHorizontal)
+            const Padding(
+              padding: EdgeInsetsDirectional.only(end: 6),
+              child: _IndicadorHoraBateriaHud(),
+            ),
+
           // Botón rápido Favorito
           if (alAlternarFavorito != null)
             IconButton(
@@ -253,6 +275,85 @@ class ControlesReproductor extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+
+  Widget _construirBadgesEstadoHud() {
+    return ValueListenableBuilder<bool>(
+      valueListenable: ServicioPreferencias.badgesEstadoHudNotifier,
+      builder: (context, badgesActivos, _) {
+        if (!badgesActivos) return const SizedBox.shrink();
+
+        final badges = <Widget>[];
+        if ((velocidadActual - 1.0).abs() > 0.02) {
+          badges.add(
+            _InsigniaEstadoHud(
+              icono: Icons.speed_rounded,
+              etiqueta: '${velocidadActual}x',
+              color: ColoresApp.acentoPrimario,
+              alPresionar: alMostrarModalVelocidad,
+            ),
+          );
+        }
+        if (boostAudioActual > 1.005) {
+          badges.add(
+            _InsigniaEstadoHud(
+              icono: Icons.graphic_eq_rounded,
+              etiqueta:
+                  'Boost ${(boostAudioActual * 100).round().clamp(100, 200)}%',
+              color: ColoresApp.acentoBoost,
+              alPresionar: alMostrarAmplificadorAudio,
+            ),
+          );
+        }
+        if (modoNocheActivo) {
+          badges.add(
+            _InsigniaEstadoHud(
+              icono: Icons.nightlight_round,
+              etiqueta: 'Noche',
+              color: ColoresApp.acentoAzul,
+              alPresionar: alMostrarAmplificadorAudio ??
+                  (alCambiarModoNoche != null
+                      ? () => alCambiarModoNoche!(false)
+                      : null),
+            ),
+          );
+        }
+        if (bucleABActivo) {
+          badges.add(
+            _InsigniaEstadoHud(
+              icono: Icons.repeat_rounded,
+              etiqueta: 'A-B',
+              color: ColoresApp.acentoAmbar,
+              alPresionar: alLimpiarBucle,
+            ),
+          );
+        }
+        if (esZoomActivo?.call() == true) {
+          badges.add(
+            _InsigniaEstadoHud(
+              icono: Icons.zoom_in_rounded,
+              etiqueta: 'Zoom',
+              color: ColoresApp.acentoVerde,
+              alPresionar: alRestablecerZoom,
+            ),
+          );
+        }
+
+        if (badges.isEmpty) return const SizedBox.shrink();
+
+        return Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 14, 4),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: badges,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -347,6 +448,7 @@ class ControlesReproductor extends StatelessWidget {
             capitulosNotifier: capitulosNotifier,
             controladorVistaPrevia: controladorVistaPrevia,
             esHorizontal: esPantallaCompletaHorizontal,
+            alMostrarModalCapitulos: alMostrarModalCapitulos,
             alIniciarCambioProgreso: alIniciarCambioProgreso,
             alCambiarProgreso: alCambiarProgreso,
             alFinalizarCambioProgreso: alFinalizarCambioProgreso,
@@ -470,12 +572,16 @@ class ControlesReproductor extends StatelessWidget {
                   context,
                   velocidadActual: velocidadActual,
                   boostAudioActual: boostAudioActual,
+                  modoNocheActivo: modoNocheActivo,
                   esPantallaCompletaHorizontal: esPantallaCompletaHorizontal,
                   zoomActivo: esZoomActivo?.call() ?? false,
                   alRestablecerZoom: alRestablecerZoom,
                   alActivarPipNativo: alActivarPipNativo,
                   alMostrarModalVelocidad: alMostrarModalVelocidad,
+                  alCambiarVelocidadRapida: alCambiarVelocidadRapida,
                   alMostrarAmplificadorAudio: alMostrarAmplificadorAudio,
+                  alCambiarBoostRapido: alCambiarBoostRapido,
+                  alCambiarModoNoche: alCambiarModoNoche,
                   alMostrarSincronizacion: alMostrarSincronizacion,
                   alMostrarInfoVideo: alMostrarInfoVideo,
                   alAlternarOrientacion: alAlternarOrientacion,
@@ -502,6 +608,7 @@ class _BarraProgresoAislada extends StatelessWidget {
   final ValueNotifier<List<CapituloVideo>>? capitulosNotifier;
   final ControladorVistaPreviaScrubber? controladorVistaPrevia;
   final bool esHorizontal;
+  final VoidCallback? alMostrarModalCapitulos;
   final ValueChanged<double>? alIniciarCambioProgreso;
   final ValueChanged<double> alCambiarProgreso;
   final ValueChanged<double> alFinalizarCambioProgreso;
@@ -511,6 +618,7 @@ class _BarraProgresoAislada extends StatelessWidget {
     this.capitulosNotifier,
     this.controladorVistaPrevia,
     this.esHorizontal = false,
+    this.alMostrarModalCapitulos,
     this.alIniciarCambioProgreso,
     required this.alCambiarProgreso,
     required this.alFinalizarCambioProgreso,
@@ -537,116 +645,449 @@ class _BarraProgresoAislada extends StatelessWidget {
             duracionTotalMs,
           );
 
-          return Row(
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                ModeloVideo.formatearTiempo(posicionActualMs),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: [FontFeature.tabularFigures()],
+              if (capitulosNotifier != null)
+                _PastillaCapituloActual(
+                  capitulosNotifier: capitulosNotifier!,
+                  posicionMs: posicionActualMs,
+                  alPresionar: alMostrarModalCapitulos,
                 ),
-              ),
-              const SizedBox(width: 8),
+              Row(
+                children: [
+                  Text(
+                    ModeloVideo.formatearTiempo(posicionActualMs),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
 
-              // Barra de progreso (Slider) con separadores de capítulos y vista previa flotante
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    return Stack(
-                      clipBehavior: Clip.none,
-                      alignment: Alignment.centerLeft,
-                      children: [
-                        Listener(
-                          behavior: HitTestBehavior.translucent,
-                          onPointerDown: (evento) {
-                            controladorVistaPrevia?.registrarInicioPunteroY(
-                              evento.position.dy,
-                            );
-                          },
-                          onPointerMove: (evento) {
-                            controladorVistaPrevia?.alMoverPuntero(
-                              evento.position.dy,
-                            );
-                          },
-                          onPointerCancel: (_) {
-                            controladorVistaPrevia?.cancelarArrastreSiActivo();
-                          },
-                          child: SliderTheme(
-                            data: const SliderThemeData(
-                              trackHeight: 3.5,
-                              activeTrackColor: ColoresApp.barraProgreso,
-                              secondaryActiveTrackColor: Color(0x66FFFFFF),
-                              inactiveTrackColor: Color(0x33FFFFFF),
-                              thumbColor: ColoresApp.barraProgreso,
-                              thumbShape: RoundSliderThumbShape(
-                                enabledThumbRadius: 6.5,
-                              ),
-                              overlayColor: Color(0x38FF2A54),
-                              overlayShape: RoundSliderOverlayShape(
-                                overlayRadius: 14,
+                  // Barra de progreso (Slider) con separadores de capítulos y vista previa flotante
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        return Stack(
+                          clipBehavior: Clip.none,
+                          alignment: Alignment.centerLeft,
+                          children: [
+                            Listener(
+                              behavior: HitTestBehavior.translucent,
+                              onPointerDown: (evento) {
+                                controladorVistaPrevia?.registrarInicioPunteroY(
+                                  evento.position.dy,
+                                );
+                              },
+                              onPointerMove: (evento) {
+                                controladorVistaPrevia?.alMoverPuntero(
+                                  evento.position.dy,
+                                );
+                              },
+                              onPointerCancel: (_) {
+                                controladorVistaPrevia
+                                    ?.cancelarArrastreSiActivo();
+                              },
+                              child: SliderTheme(
+                                data: const SliderThemeData(
+                                  trackHeight: 3.5,
+                                  activeTrackColor: ColoresApp.barraProgreso,
+                                  secondaryActiveTrackColor: Color(0x66FFFFFF),
+                                  inactiveTrackColor: Color(0x33FFFFFF),
+                                  thumbColor: ColoresApp.barraProgreso,
+                                  thumbShape: RoundSliderThumbShape(
+                                    enabledThumbRadius: 6.5,
+                                  ),
+                                  overlayColor: Color(0x38FF2A54),
+                                  overlayShape: RoundSliderOverlayShape(
+                                    overlayRadius: 14,
+                                  ),
+                                ),
+                                child: Slider(
+                                  value: valorProgreso,
+                                  secondaryTrackValue: ratioBuffer,
+                                  min: 0.0,
+                                  max: 1.0,
+                                  onChangeStart: alIniciarCambioProgreso,
+                                  onChanged: alCambiarProgreso,
+                                  onChangeEnd: alFinalizarCambioProgreso,
+                                ),
                               ),
                             ),
-                            child: Slider(
-                              value: valorProgreso,
-                              secondaryTrackValue: ratioBuffer,
-                              min: 0.0,
-                              max: 1.0,
-                              onChangeStart: alIniciarCambioProgreso,
-                              onChanged: alCambiarProgreso,
-                              onChangeEnd: alFinalizarCambioProgreso,
+                            if (capitulosNotifier != null &&
+                                duracionTotalMs > 0)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: ValueListenableBuilder<
+                                    List<CapituloVideo>
+                                  >(
+                                    valueListenable: capitulosNotifier!,
+                                    builder: (context, capitulos, _) {
+                                      if (capitulos.length <= 1) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return CustomPaint(
+                                        painter: _PintorMarcadoresCapitulos(
+                                          capitulos: capitulos,
+                                          duracionTotalMs: duracionTotalMs,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                            if (controladorVistaPrevia != null)
+                              BurbujaVistaPreviaScrubber(
+                                controlador: controladorVistaPrevia!,
+                                anchoPista: constraints.maxWidth,
+                                esHorizontal: esHorizontal,
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+
+                  // Tiempo restante o duración total (tocable para alternar al instante)
+                  ValueListenableBuilder<bool>(
+                    valueListenable:
+                        ServicioPreferencias.mostrarTiempoRestanteNotifier,
+                    builder: (context, mostrarRestante, _) {
+                      final textoTiempo = duracionTotalMs > 0
+                          ? (mostrarRestante
+                                ? '- ${ModeloVideo.formatearTiempo(restanteMs)}'
+                                : ModeloVideo.formatearTiempo(duracionTotalMs))
+                          : '00:00';
+                      return Semantics(
+                        button: true,
+                        label: mostrarRestante
+                            ? 'Tiempo restante $textoTiempo, toca para ver duración total'
+                            : 'Duración total $textoTiempo, toca para ver tiempo restante',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () {
+                            unawaited(HapticFeedback.selectionClick());
+                            unawaited(
+                              ServicioPreferencias.guardarMostrarTiempoRestante(
+                                !mostrarRestante,
+                              ),
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              textoTiempo,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
                             ),
                           ),
                         ),
-                        if (capitulosNotifier != null && duracionTotalMs > 0)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: ValueListenableBuilder<List<CapituloVideo>>(
-                                valueListenable: capitulosNotifier!,
-                                builder: (context, capitulos, _) {
-                                  if (capitulos.length <= 1) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return CustomPaint(
-                                    painter: _PintorMarcadoresCapitulos(
-                                      capitulos: capitulos,
-                                      duracionTotalMs: duracionTotalMs,
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                        if (controladorVistaPrevia != null)
-                          BurbujaVistaPreviaScrubber(
-                            controlador: controladorVistaPrevia!,
-                            anchoPista: constraints.maxWidth,
-                            esHorizontal: esHorizontal,
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
-
-              // Tiempo restante
-              Text(
-                duracionTotalMs > 0
-                    ? '- ${ModeloVideo.formatearTiempo(restanteMs)}'
-                    : '00:00',
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
+                      );
+                    },
+                  ),
+                ],
               ),
             ],
           );
         },
       ),
+    );
+  }
+}
+
+class _PastillaCapituloActual extends StatelessWidget {
+  final ValueNotifier<List<CapituloVideo>> capitulosNotifier;
+  final int posicionMs;
+  final VoidCallback? alPresionar;
+
+  const _PastillaCapituloActual({
+    required this.capitulosNotifier,
+    required this.posicionMs,
+    this.alPresionar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: ServicioPreferencias.mostrarCapituloEnBarraNotifier,
+      builder: (context, mostrar, _) {
+        if (!mostrar) return const SizedBox.shrink();
+        return ValueListenableBuilder<List<CapituloVideo>>(
+          valueListenable: capitulosNotifier,
+          builder: (context, capitulos, _) {
+            if (capitulos.isEmpty) return const SizedBox.shrink();
+            final idx = CapituloVideo.indiceEnPosicion(capitulos, posicionMs);
+            if (idx < 0 || idx >= capitulos.length) {
+              return const SizedBox.shrink();
+            }
+            final cap = capitulos[idx];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Semantics(
+                button: alPresionar != null,
+                label: 'Capítulo actual: ${cap.titulo}',
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: alPresionar,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          width: 0.7,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.bookmarks_rounded,
+                            color: ColoresApp.acentoPrimario,
+                            size: 12,
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              '${idx + 1}. ${cap.titulo}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (alPresionar != null) ...[
+                            const SizedBox(width: 2),
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              color: Colors.white60,
+                              size: 14,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _InsigniaEstadoHud extends StatelessWidget {
+  final IconData icono;
+  final String etiqueta;
+  final Color color;
+  final VoidCallback? alPresionar;
+
+  const _InsigniaEstadoHud({
+    required this.icono,
+    required this.etiqueta,
+    required this.color,
+    this.alPresionar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: alPresionar != null,
+      label: etiqueta,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: alPresionar,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.56),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: color.withValues(alpha: 0.60),
+                width: 0.9,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icono, color: color, size: 12.5),
+                const SizedBox(width: 4),
+                Text(
+                  etiqueta,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Muestra la hora actual y el porcentaje de batería en pantalla completa inmersiva.
+/// Se actualiza solo cada 30 segundos y únicamente cuando el ajuste está activado.
+class _IndicadorHoraBateriaHud extends StatefulWidget {
+  const _IndicadorHoraBateriaHud();
+
+  @override
+  State<_IndicadorHoraBateriaHud> createState() =>
+      _IndicadorHoraBateriaHudState();
+}
+
+class _IndicadorHoraBateriaHudState extends State<_IndicadorHoraBateriaHud> {
+  Timer? _timer;
+  DateTime _ahora = DateTime.now();
+  EstadoBateriaDispositivo _bateria = EstadoBateriaDispositivo.desconocido;
+
+  @override
+  void initState() {
+    super.initState();
+    ServicioPreferencias.horaYBateriaHudNotifier.addListener(_alCambiarAjuste);
+    if (ServicioPreferencias.horaYBateriaHudNotifier.value) {
+      _iniciarActualizacion();
+    }
+  }
+
+  @override
+  void dispose() {
+    ServicioPreferencias.horaYBateriaHudNotifier.removeListener(
+      _alCambiarAjuste,
+    );
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _alCambiarAjuste() {
+    if (!mounted) return;
+    if (ServicioPreferencias.horaYBateriaHudNotifier.value) {
+      _iniciarActualizacion();
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  void _iniciarActualizacion() {
+    _timer?.cancel();
+    unawaited(_refrescar());
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      unawaited(_refrescar());
+    });
+  }
+
+  Future<void> _refrescar() async {
+    final nuevaBateria = await ServicioSistemaHud.obtenerEstadoBateria();
+    if (!mounted) return;
+    setState(() {
+      _ahora = DateTime.now();
+      _bateria = nuevaBateria;
+    });
+  }
+
+  IconData _iconoBateria(EstadoBateriaDispositivo bateria) {
+    if (bateria.cargando) return Icons.battery_charging_full_rounded;
+    final pct = bateria.porcentaje ?? 100;
+    if (pct <= 15) return Icons.battery_alert_rounded;
+    if (pct <= 35) return Icons.battery_2_bar_rounded;
+    if (pct <= 65) return Icons.battery_4_bar_rounded;
+    if (pct <= 85) return Icons.battery_6_bar_rounded;
+    return Icons.battery_full_rounded;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: ServicioPreferencias.horaYBateriaHudNotifier,
+      builder: (context, activo, _) {
+        if (!activo) return const SizedBox.shrink();
+        final hora =
+            '${_ahora.hour.toString().padLeft(2, '0')}:${_ahora.minute.toString().padLeft(2, '0')}';
+        final bateriaBaja =
+            _bateria.disponible &&
+            !_bateria.cargando &&
+            (_bateria.porcentaje ?? 100) <= 15;
+
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.12),
+              width: 0.7,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                hora,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              if (_bateria.disponible) ...[
+                const SizedBox(width: 6),
+                Icon(
+                  _iconoBateria(_bateria),
+                  size: 13.5,
+                  color: bateriaBaja
+                      ? ColoresApp.acentoPrimario
+                      : (_bateria.cargando
+                            ? ColoresApp.acentoVerde
+                            : Colors.white70),
+                ),
+                const SizedBox(width: 2),
+                Text(
+                  '${_bateria.porcentaje}%',
+                  style: TextStyle(
+                    color: bateriaBaja
+                        ? ColoresApp.acentoPrimario
+                        : Colors.white70,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }

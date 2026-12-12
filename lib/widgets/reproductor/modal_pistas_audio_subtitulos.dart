@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../constantes/colores_app.dart';
+import '../../modelos/modelo_estilo_subtitulos.dart';
 import '../../modelos/modelo_pista_media.dart';
 import '../../servicios/servicio_preferencias.dart';
 import 'panel_acoplado_reproductor.dart';
@@ -23,6 +24,7 @@ class ModalPistasAudioSubtitulos extends StatefulWidget {
   final VoidCallback? alCargarSubtituloExterno;
   final VoidCallback? alAbrirSincronizacion;
   final Future<void> Function()? alRecargarPistas;
+  final ValueChanged<EstiloSubtitulos>? alCambiarEstiloSubtitulos;
   final int pestanaInicial;
 
   const ModalPistasAudioSubtitulos({
@@ -33,6 +35,7 @@ class ModalPistasAudioSubtitulos extends StatefulWidget {
     this.alCargarSubtituloExterno,
     this.alAbrirSincronizacion,
     this.alRecargarPistas,
+    this.alCambiarEstiloSubtitulos,
     this.pestanaInicial = 0,
   });
 
@@ -46,6 +49,7 @@ class ModalPistasAudioSubtitulos extends StatefulWidget {
     VoidCallback? alCargarSubtituloExterno,
     VoidCallback? alAbrirSincronizacion,
     Future<void> Function()? alRecargarPistas,
+    ValueChanged<EstiloSubtitulos>? alCambiarEstiloSubtitulos,
     int pestanaInicial = 0,
   }) {
     final reducirMovimiento = MediaQuery.disableAnimationsOf(context);
@@ -77,6 +81,7 @@ class ModalPistasAudioSubtitulos extends StatefulWidget {
                 alCargarSubtituloExterno: alCargarSubtituloExterno,
                 alAbrirSincronizacion: alAbrirSincronizacion,
                 alRecargarPistas: alRecargarPistas,
+                alCambiarEstiloSubtitulos: alCambiarEstiloSubtitulos,
                 pestanaInicial: pestanaInicial,
               ),
             ),
@@ -309,6 +314,7 @@ class _ModalPistasAudioSubtitulosState
       shrinkWrap: shrinkWrap,
       alSeleccionarSubtitulo: _seleccionarSubtitulo,
       alRecargar: widget.alRecargarPistas != null ? _ejecutarRecarga : null,
+      alCambiarEstilo: widget.alCambiarEstiloSubtitulos,
     );
   }
 }
@@ -643,12 +649,14 @@ class _ListaPistasSubtitulos extends StatelessWidget {
   final bool shrinkWrap;
   final ValueChanged<PistaMedia?> alSeleccionarSubtitulo;
   final VoidCallback? alRecargar;
+  final ValueChanged<EstiloSubtitulos>? alCambiarEstilo;
 
   const _ListaPistasSubtitulos({
     required this.estado,
     required this.shrinkWrap,
     required this.alSeleccionarSubtitulo,
     this.alRecargar,
+    this.alCambiarEstilo,
   });
 
   @override
@@ -656,50 +664,400 @@ class _ListaPistasSubtitulos extends StatelessWidget {
     final subs = estado.pistasSubtitulos;
     final subtitulosDesactivados = !estado.tieneSubtituloActivo;
 
-    return ListView.builder(
-      shrinkWrap: shrinkWrap,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      physics: const BouncingScrollPhysics(
-        parent: AlwaysScrollableScrollPhysics(),
-      ),
-      itemCount: subs.isEmpty ? 2 : subs.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) {
-          return _TarjetaOpcionEspecial(
-            icono: Icons.subtitles_off_rounded,
-            titulo: 'Desactivados',
-            seleccionada: subtitulosDesactivados,
-            alPresionar: () => alSeleccionarSubtitulo(null),
-          );
-        }
+    return ValueListenableBuilder<bool>(
+      valueListenable: ServicioPreferencias.estilizadoSubtitulosNotifier,
+      builder: (context, mostrarEstilizado, _) {
+        final tieneEstilizado = mostrarEstilizado && alCambiarEstilo != null;
+        final cantidadBase = subs.isEmpty ? 2 : subs.length + 1;
+        final totalItems = cantidadBase + (tieneEstilizado ? 1 : 0);
 
-        if (subs.isEmpty) {
-          return Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: _EstadoVacioPistas(
-              icono: Icons.closed_caption_disabled_rounded,
-              titulo: estado.cargando
-                  ? 'Buscando subtítulos...'
-                  : 'Sin subtítulos incrustados',
-              subtitulo:
-                  'Puedes volver a escanear el archivo o cargar un subtítulo externo (.srt, .ass, .vtt).',
-              cargando: estado.cargando,
-              alRecargar: alRecargar,
-            ),
-          );
-        }
+        return ListView.builder(
+          shrinkWrap: shrinkWrap,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          itemCount: totalItems,
+          itemBuilder: (context, index) {
+            if (tieneEstilizado && index == totalItems - 1) {
+              return Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: _PanelEstiloSubtitulosEnVivo(
+                  alCambiarEstilo: alCambiarEstilo!,
+                ),
+              );
+            }
 
-        final pista = subs[index - 1];
-        final seleccionada =
-            !subtitulosDesactivados && pista.id == estado.subtituloActivoId;
-        return _TarjetaPistaMedia(
-          key: ValueKey('sub_${pista.id}'),
-          pista: pista,
-          indiceVisual: index,
-          seleccionada: seleccionada,
-          alPresionar: () => alSeleccionarSubtitulo(pista),
+            if (index == 0) {
+              return _TarjetaOpcionEspecial(
+                icono: Icons.subtitles_off_rounded,
+                titulo: 'Desactivados',
+                seleccionada: subtitulosDesactivados,
+                alPresionar: () => alSeleccionarSubtitulo(null),
+              );
+            }
+
+            if (subs.isEmpty) {
+              return Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: _EstadoVacioPistas(
+                  icono: Icons.closed_caption_disabled_rounded,
+                  titulo: estado.cargando
+                      ? 'Buscando subtítulos...'
+                      : 'Sin subtítulos incrustados',
+                  subtitulo:
+                      'Puedes volver a escanear el archivo o cargar un subtítulo externo (.srt, .ass, .vtt).',
+                  cargando: estado.cargando,
+                  alRecargar: alRecargar,
+                ),
+              );
+            }
+
+            final pista = subs[index - 1];
+            final seleccionada =
+                !subtitulosDesactivados && pista.id == estado.subtituloActivoId;
+            return _TarjetaPistaMedia(
+              key: ValueKey('sub_${pista.id}'),
+              pista: pista,
+              indiceVisual: index,
+              seleccionada: seleccionada,
+              alPresionar: () => alSeleccionarSubtitulo(pista),
+            );
+          },
         );
       },
+    );
+  }
+}
+
+class _PanelEstiloSubtitulosEnVivo extends StatefulWidget {
+  final ValueChanged<EstiloSubtitulos> alCambiarEstilo;
+
+  const _PanelEstiloSubtitulosEnVivo({required this.alCambiarEstilo});
+
+  @override
+  State<_PanelEstiloSubtitulosEnVivo> createState() =>
+      _PanelEstiloSubtitulosEnVivoState();
+}
+
+class _PanelEstiloSubtitulosEnVivoState
+    extends State<_PanelEstiloSubtitulosEnVivo> {
+  bool _expandido = false;
+
+  void _actualizar(EstiloSubtitulos nuevo) {
+    final norm = nuevo.normalizar();
+    unawaited(ServicioPreferencias.guardarEstiloSubtitulos(norm));
+    widget.alCambiarEstilo(norm);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<EstiloSubtitulos>(
+      valueListenable: ServicioPreferencias.estiloSubtitulosNotifier,
+      builder: (context, estilo, _) {
+        final escalaPct = (estilo.escala * 100).round();
+        final fondoPct = (estilo.opacidadFondo * 100).round();
+
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.28),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: !estilo.esPorDefecto
+                  ? ColoresApp.acentoPrimario.withValues(alpha: 0.40)
+                  : Colors.white.withValues(alpha: 0.10),
+              width: 0.9,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () {
+                  unawaited(HapticFeedback.selectionClick());
+                  setState(() => _expandido = !_expandido);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 9,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.text_fields_rounded,
+                        color: !estilo.esPorDefecto
+                            ? ColoresApp.acentoPrimario
+                            : Colors.white70,
+                        size: 17,
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Estilo de subtítulos',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '$escalaPct%',
+                        style: const TextStyle(
+                          color: Colors.white60,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        _expandido
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        color: Colors.white70,
+                        size: 18,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (_expandido) ...[
+                Divider(
+                  height: 1,
+                  thickness: 0.8,
+                  color: Colors.white.withValues(alpha: 0.08),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Color del texto
+                      Row(
+                        children: [
+                          const Text(
+                            'Color',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const Spacer(),
+                          for (final preset
+                              in EstiloSubtitulos.coloresDisponibles) ...[
+                            const SizedBox(width: 6),
+                            _BotonColorSubtitulo(
+                              preset: preset,
+                              seleccionado:
+                                  estilo.colorTextoHex.toUpperCase() ==
+                                  preset.hexMpv.toUpperCase(),
+                              alPresionar: () {
+                                unawaited(HapticFeedback.selectionClick());
+                                _actualizar(
+                                  estilo.copiarCon(
+                                    colorTextoHex: preset.hexMpv,
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      _SliderEstiloSubtitulo(
+                        etiqueta: 'Tamaño',
+                        valorTexto: '$escalaPct%',
+                        valor: estilo.escala,
+                        min: EstiloSubtitulos.escalaMin,
+                        max: EstiloSubtitulos.escalaMax,
+                        divisiones: 22,
+                        alCambiar: (v) =>
+                            _actualizar(estilo.copiarCon(escala: v)),
+                      ),
+                      _SliderEstiloSubtitulo(
+                        etiqueta: 'Posición vertical',
+                        valorTexto: '${estilo.posicionVertical}%',
+                        valor: estilo.posicionVertical.toDouble(),
+                        min: EstiloSubtitulos.posicionMin.toDouble(),
+                        max: EstiloSubtitulos.posicionMax.toDouble(),
+                        divisiones: 40,
+                        alCambiar: (v) => _actualizar(
+                          estilo.copiarCon(posicionVertical: v.round()),
+                        ),
+                      ),
+                      _SliderEstiloSubtitulo(
+                        etiqueta: 'Fondo oscuro',
+                        valorTexto: '$fondoPct%',
+                        valor: estilo.opacidadFondo,
+                        min: EstiloSubtitulos.opacidadFondoMin,
+                        max: EstiloSubtitulos.opacidadFondoMax,
+                        divisiones: 17,
+                        alCambiar: (v) =>
+                            _actualizar(estilo.copiarCon(opacidadFondo: v)),
+                      ),
+                      _SliderEstiloSubtitulo(
+                        etiqueta: 'Contorno',
+                        valorTexto: estilo.grosorBorde.toStringAsFixed(1),
+                        valor: estilo.grosorBorde,
+                        min: EstiloSubtitulos.grosorBordeMin,
+                        max: EstiloSubtitulos.grosorBordeMax,
+                        divisiones: 9,
+                        alCambiar: (v) =>
+                            _actualizar(estilo.copiarCon(grosorBorde: v)),
+                      ),
+                      if (!estilo.esPorDefecto) ...[
+                        const SizedBox(height: 4),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: ColoresApp.acentoPrimario,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              minimumSize: const Size(0, 32),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed: () {
+                              unawaited(HapticFeedback.selectionClick());
+                              _actualizar(EstiloSubtitulos.porDefecto);
+                            },
+                            icon: const Icon(Icons.refresh_rounded, size: 14),
+                            label: const Text(
+                              'Restablecer',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _BotonColorSubtitulo extends StatelessWidget {
+  final PresetColorSubtitulo preset;
+  final bool seleccionado;
+  final VoidCallback alPresionar;
+
+  const _BotonColorSubtitulo({
+    required this.preset,
+    required this.seleccionado,
+    required this.alPresionar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: seleccionado,
+      label: 'Color de subtítulos ${preset.nombre}',
+      child: InkWell(
+        onTap: alPresionar,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            color: preset.color,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: seleccionado
+                  ? ColoresApp.acentoPrimario
+                  : Colors.white.withValues(alpha: 0.35),
+              width: seleccionado ? 2.4 : 1.0,
+            ),
+          ),
+          child: seleccionado
+              ? const Icon(Icons.check_rounded, size: 13, color: Colors.black87)
+              : null,
+        ),
+      ),
+    );
+  }
+}
+
+class _SliderEstiloSubtitulo extends StatelessWidget {
+  final String etiqueta;
+  final String valorTexto;
+  final double valor;
+  final double min;
+  final double max;
+  final int divisiones;
+  final ValueChanged<double> alCambiar;
+
+  const _SliderEstiloSubtitulo({
+    required this.etiqueta,
+    required this.valorTexto,
+    required this.valor,
+    required this.min,
+    required this.max,
+    required this.divisiones,
+    required this.alCambiar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Text(
+              etiqueta,
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              valorTexto,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        SizedBox(
+          height: 28,
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              activeTrackColor: ColoresApp.acentoPrimario,
+              inactiveTrackColor: Colors.white.withValues(alpha: 0.16),
+              thumbColor: Colors.white,
+              overlayColor: ColoresApp.acentoPrimario.withValues(alpha: 0.16),
+              trackHeight: 3,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+            ),
+            child: Slider(
+              value: valor.clamp(min, max),
+              min: min,
+              max: max,
+              divisions: divisiones,
+              onChanged: alCambiar,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
