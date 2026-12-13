@@ -480,7 +480,7 @@ class _ModalAmplificadorAudioState extends State<ModalAmplificadorAudio> {
                             ),
                             SizedBox(height: 1),
                             Text(
-                              'Nivela explosiones y realza voces bajas',
+                              'Suaviza graves y realza diálogos bajos',
                               style: TextStyle(
                                 color: Colors.white54,
                                 fontSize: 10,

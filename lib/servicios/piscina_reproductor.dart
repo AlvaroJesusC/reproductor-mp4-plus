@@ -159,6 +159,8 @@ class PiscinaReproductor {
       final dynamic platform = reproductor.platform;
       if (platform != null) {
         try {
+          await platform.setProperty('af', '');
+          await platform.setProperty('audio-normalize-downmix', 'no');
           await platform.setProperty('sub-delay', '0');
           await platform.setProperty('audio-delay', '0');
           await platform.setProperty('hr-seek', 'no');

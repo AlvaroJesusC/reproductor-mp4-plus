@@ -131,6 +131,21 @@ final class EstiloSubtitulos {
     ).normalizar();
   }
 
+  /// Color Flutter correspondiente a [colorTextoHex].
+  Color get colorTexto {
+    for (final preset in coloresDisponibles) {
+      if (preset.hexMpv.toUpperCase() == colorTextoHex.toUpperCase()) {
+        return preset.color;
+      }
+    }
+    final limpio = colorTextoHex.replaceFirst('#', '');
+    final parsed = int.tryParse(limpio, radix: 16);
+    if (parsed != null && limpio.length == 8) {
+      return Color(parsed);
+    }
+    return const Color(0xFFFFFFFF);
+  }
+
   /// Devuelve el mapa de propiedades `libmpv` listas para `setProperty`.
   Map<String, String> aPropiedadesMpv() {
     final norm = normalizar();

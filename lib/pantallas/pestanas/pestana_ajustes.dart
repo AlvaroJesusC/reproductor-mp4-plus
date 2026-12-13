@@ -114,7 +114,7 @@ class PestanaAjustesState extends State<PestanaAjustes>
                   icono: Icons.nightlight_round,
                   titulo: 'Modo Noche de audio',
                   subtitulo:
-                      'Normalización dinámica (dynaudnorm): nivela explosiones fuertes y realza diálogos bajos',
+                      'Suaviza graves/explosiones y realza diálogos bajos para ver de noche sin distorsión',
                   valor: activo,
                   alCambiar: (nuevoValor) {
                     unawaited(HapticFeedback.selectionClick());

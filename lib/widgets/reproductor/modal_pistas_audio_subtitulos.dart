@@ -7,6 +7,7 @@ import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_estilo_subtitulos.dart';
 import '../../modelos/modelo_pista_media.dart';
 import '../../servicios/servicio_preferencias.dart';
+import 'capa_subtitulos_estilizados.dart';
 import 'panel_acoplado_reproductor.dart';
 
 /// Panel adaptativo y reactivo para seleccionar pistas de audio y subtítulos.
@@ -836,6 +837,29 @@ class _PanelEstiloSubtitulosEnVivoState
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      // Vista previa instantánea del estilo (refleja los cambios incluso en silencios)
+                      Container(
+                        constraints: const BoxConstraints(minHeight: 46),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 8,
+                        ),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.08),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: TextoSubtituloEstilizado(
+                          texto: 'Vista previa de subtítulos',
+                          estilo: estilo,
+                          tamanoFuente: (13.5 * estilo.escala).clamp(10.0, 22.0),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
                       // Color del texto
                       Row(
                         children: [

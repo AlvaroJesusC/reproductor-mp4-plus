@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reproductormp4/constantes/temas_app.dart';
@@ -5,8 +6,10 @@ import 'package:reproductormp4/modelos/modelo_capitulo_video.dart';
 import 'package:reproductormp4/modelos/modelo_estilo_subtitulos.dart';
 import 'package:reproductormp4/modelos/modelo_opciones_reproduccion.dart';
 import 'package:reproductormp4/modelos/modelo_pista_media.dart';
+import 'package:reproductormp4/pantallas/pantalla_reproductor.dart';
 import 'package:reproductormp4/servicios/servicio_preferencias.dart';
 import 'package:reproductormp4/widgets/barra_indice_alfabetico.dart';
+import 'package:reproductormp4/widgets/reproductor/capa_subtitulos_estilizados.dart';
 import 'package:reproductormp4/widgets/reproductor/controles_reproductor.dart';
 import 'package:reproductormp4/widgets/reproductor/modal_pistas_audio_subtitulos.dart';
 import 'package:reproductormp4/widgets/reproductor/panel_lateral_opciones.dart';
@@ -258,6 +261,7 @@ void main() {
       expect(find.text('Estilo de subtítulos'), findsOneWidget);
       await tester.tap(find.text('Estilo de subtítulos'));
       await tester.pumpAndSettle();
+      expect(find.text('Vista previa de subtítulos'), findsWidgets);
       expect(find.text('Tamaño'), findsOneWidget);
 
       await tester.tap(find.bySemanticsLabel('Color de subtítulos Amarillo'));
@@ -335,5 +339,95 @@ void main() {
       expect(find.text('Z'), findsNothing);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  group('CapaSubtitulosEstilizados en tiempo real y blindaje Modo Noche', () {
+    test('detecta errores no fatales de filtros de audio sin tumbar reproducción', () {
+      expect(
+        PantallaReproductor.esErrorFiltroNoFatal('Audio filter initialized failed'),
+        isTrue,
+      );
+      expect(
+        PantallaReproductor.esErrorFiltroNoFatal('Changing filters failed'),
+        isTrue,
+      );
+      expect(
+        PantallaReproductor.esErrorFiltroNoFatal('parsing the filter graph failed'),
+        isTrue,
+      );
+      expect(
+        PantallaReproductor.esErrorFiltroNoFatal('Failed to open file'),
+        isFalse,
+      );
+    });
+
+    testWidgets(
+      'refleja cambios de color, tamaño, posición, fondo y contorno en vivo sobre el video',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final streamCtrl = StreamController<List<String>>.broadcast();
+        addTearDown(streamCtrl.close);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: TemasApp.temaOscuroCine,
+            home: Scaffold(
+              backgroundColor: Colors.black,
+              body: CapaSubtitulosEstilizados(
+                streamSubtitulos: streamCtrl.stream,
+                lineasIniciales: const ['Hola mundo en vivo'],
+                estiloListenable: ServicioPreferencias.estiloSubtitulosNotifier,
+                estilizadoActivoListenable:
+                    ServicioPreferencias.estilizadoSubtitulosNotifier,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('Hola mundo en vivo'), findsWidgets);
+        final rectInicial = tester.getRect(find.text('Hola mundo en vivo').last);
+
+        // Cambiar color a amarillo, aumentar tamaño, subir posición vertical, añadir fondo y quitar contorno
+        await ServicioPreferencias.guardarEstiloSubtitulos(
+          const EstiloSubtitulos(
+            escala: 1.6,
+            posicionVertical: 65,
+            opacidadFondo: 0.70,
+            grosorBorde: 0.0,
+            colorTextoHex: '#FFFFD54F',
+          ),
+        );
+        await tester.pump();
+
+        // Con grosorBorde == 0.0 solo hay 1 Text (sin capa de contorno stroke)
+        final textoWidget = tester.widget<Text>(find.text('Hola mundo en vivo'));
+        expect(textoWidget.style?.color, const Color(0xFFFFD54F));
+        expect(textoWidget.style?.fontSize, greaterThan(26.0));
+
+        // Posición vertical 65 debe subir el subtítulo significativamente respecto a 95
+        final rectSubido = tester.getRect(find.text('Hola mundo en vivo'));
+        expect(rectSubido.bottom, lessThan(rectInicial.bottom - 80.0));
+
+        // Nuevo diálogo llega por stream y conserva el estilo vivo
+        streamCtrl.add(const ['Segunda línea dinámica']);
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Segunda línea dinámica'), findsOneWidget);
+
+        // Si se desactiva el estilizado en Ajustes, vuelve al color blanco por defecto
+        await ServicioPreferencias.guardarEstilizadoSubtitulos(false);
+        await tester.pump();
+        final textosPorDefecto = tester
+            .widgetList<Text>(find.text('Segunda línea dinámica'))
+            .toList();
+        expect(textosPorDefecto.length, 2); // contorno + relleno por defecto
+        expect(textosPorDefecto.last.style?.color, const Color(0xFFFFFFFF));
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

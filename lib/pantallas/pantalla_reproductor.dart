@@ -26,6 +26,7 @@ import '../servicios/servicio_duracion_video.dart';
 import '../servicios/servicio_preferencias.dart';
 import '../widgets/dialogo_informacion_video.dart';
 import '../widgets/reproductor/boton_saltar_capitulo.dart';
+import '../widgets/reproductor/capa_subtitulos_estilizados.dart';
 import '../widgets/reproductor/carrusel_mas_videos_reproductor.dart';
 import '../widgets/reproductor/controles_reproductor.dart';
 import '../widgets/reproductor/hoja_playlist_reproductor.dart';
@@ -61,6 +62,19 @@ class PantallaReproductor extends StatefulWidget {
 
   /// Future del último guardado de progreso o completado en SharedPreferences al salir
   static Future<void>? ultimoGuardadoFuture;
+
+  /// Identifica errores no fatales emitidos por `libmpv` al inicializar o cambiar
+  /// filtros opcionales (`af` / `lavfi`) para nunca interrumpir la reproducción.
+  static bool esErrorFiltroNoFatal(String error) {
+    final lower = error.toLowerCase();
+    return lower.contains('audio filter') ||
+        lower.contains('changing filters failed') ||
+        lower.contains('filter failed to initialize') ||
+        lower.contains('parsing the filter graph failed') ||
+        lower.contains('filter init') ||
+        lower.contains('lavfi') ||
+        lower.contains('af_');
+  }
 
   /// Abre el reproductor y restaura la interfaz después de revelar la biblioteca.
   static Future<void> abrir(
@@ -757,11 +771,25 @@ class _PantallaReproductorState extends State<PantallaReproductor>
           return;
         }
 
+        // Errores no fatales de filtros de audio/subtítulos nunca deben tumbar el video:
+        // limpiamos el filtro fallido y dejamos la reproducción continuar intacta.
+        if (PantallaReproductor.esErrorFiltroNoFatal(error)) {
+          try {
+            final dynamic platform = _reproductor.platform;
+            if (platform != null) {
+              await platform.setProperty('af', '');
+            }
+          } catch (_) {}
+          return;
+        }
+
+        final errorLower = error.toLowerCase();
+
         if (!_reintentadoConSoftware &&
-            (error.toLowerCase().contains('codec') ||
-                error.toLowerCase().contains('format') ||
-                error.toLowerCase().contains('open') ||
-                error.toLowerCase().contains('exceeds'))) {
+            (errorLower.contains('codec') ||
+                errorLower.contains('format') ||
+                errorLower.contains('open') ||
+                errorLower.contains('exceeds'))) {
           _reintentadoConSoftware = true;
           try {
             final posPreservarMs = _ultimaPosicionValidaMs >
@@ -2484,17 +2512,26 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     }
   }
 
-  /// Activa o desactiva la normalización dinámica de audio (`dynaudnorm`) en `libmpv`
-  /// para nivelar explosiones fuertes y realzar diálogos bajos.
+  /// Perfil ecualizador nocturno compatible con el filtro `ff_af_equalizer`
+  /// compilado en `media_kit_libs_android_video`: atenúa graves/explosiones
+  /// (`80 Hz`), realza la banda de diálogos (`2 kHz`) y suaviza agudos (`10 kHz`).
+  static const String _filtroModoNocheMpv =
+      'lavfi=[equalizer=f=80:width_type=o:w=1.5:g=-7,equalizer=f=2000:width_type=o:w=1.8:g=5,equalizer=f=10000:width_type=o:w=1.5:g=-3]';
+
+  /// Activa o desactiva el Modo Noche en `libmpv` usando filtros verificados en Android
+  /// (`audio-normalize-downmix` + `equalizer`) sin interrumpir jamás la reproducción.
   Future<void> _aplicarModoNocheAlMotor(bool activo) async {
     if (!_reproductorCreado || _estaSaliendo) return;
     try {
       final dynamic platform = _reproductor.platform;
       if (platform == null) return;
-      await platform.setProperty(
-        'af',
-        activo ? 'lavfi=[dynaudnorm=f=150:g=15:p=0.9:m=5]' : '',
-      );
+      try {
+        await platform.setProperty(
+          'audio-normalize-downmix',
+          activo ? 'yes' : 'no',
+        );
+      } catch (_) {}
+      await platform.setProperty('af', activo ? _filtroModoNocheMpv : '');
     } catch (_) {}
   }
 
@@ -3703,11 +3740,22 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     if (ServicioPipNativo.estaEnPip && _estaInicializado) {
       return ColoredBox(
         color: Colors.black,
-        child: Center(
-          child: _LienzoVideo(
-            controlador: _controladorVideo,
-            aspecto: ModoRelacionAspecto.ajustar,
-          ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Center(
+              child: _LienzoVideo(
+                controlador: _controladorVideo,
+                aspecto: ModoRelacionAspecto.ajustar,
+              ),
+            ),
+            CapaSubtitulosEstilizados(
+              reproductor: _reproductor,
+              estiloListenable: ServicioPreferencias.estiloSubtitulosNotifier,
+              estilizadoActivoListenable:
+                  ServicioPreferencias.estilizadoSubtitulosNotifier,
+            ),
+          ],
         ),
       );
     }
@@ -3790,6 +3838,22 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                     child: CircularProgressIndicator(
                       valueColor: AlwaysStoppedAnimation<Color>(
                         ColoresApp.acentoPrimario,
+                      ),
+                    ),
+                  ),
+
+                // 1.2 CAPA DE SUBTÍTULOS ESTILIZADOS EN TIEMPO REAL (144Hz)
+                // Se pinta directamente con el estilo activo (color, tamaño, posición,
+                // fondo y contorno) y se actualiza al instante sin reconstruir el video.
+                if (_estaInicializado)
+                  Positioned.fill(
+                    child: SafeArea(
+                      child: CapaSubtitulosEstilizados(
+                        reproductor: _reproductor,
+                        estiloListenable:
+                            ServicioPreferencias.estiloSubtitulosNotifier,
+                        estilizadoActivoListenable:
+                            ServicioPreferencias.estilizadoSubtitulosNotifier,
                       ),
                     ),
                   ),
@@ -4099,6 +4163,9 @@ class _LienzoVideo extends StatelessWidget {
             controller: controlador,
             fit: BoxFit.fill,
             controls: NoVideoControls,
+            subtitleViewConfiguration: const SubtitleViewConfiguration(
+              visible: false,
+            ),
           ),
         );
       case ModoRelacionAspecto.cuatroTres:
@@ -4108,6 +4175,9 @@ class _LienzoVideo extends StatelessWidget {
             controller: controlador,
             fit: BoxFit.fill,
             controls: NoVideoControls,
+            subtitleViewConfiguration: const SubtitleViewConfiguration(
+              visible: false,
+            ),
           ),
         );
       case ModoRelacionAspecto.original:
@@ -4115,7 +4185,14 @@ class _LienzoVideo extends StatelessWidget {
         break;
     }
 
-    return Video(controller: controlador, fit: fit, controls: NoVideoControls);
+    return Video(
+      controller: controlador,
+      fit: fit,
+      controls: NoVideoControls,
+      subtitleViewConfiguration: const SubtitleViewConfiguration(
+        visible: false,
+      ),
+    );
   }
 }
 
