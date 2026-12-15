@@ -122,38 +122,224 @@ class ControlesReproductor extends StatelessWidget {
     this.alMostrarInfoVideo,
   });
 
+  static const BoxDecoration _degradadoEstandar = BoxDecoration(
+    gradient: LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        Color(0xB3000000),
+        Colors.transparent,
+        Colors.transparent,
+        Color(0xCC000000),
+      ],
+      stops: [0.0, 0.25, 0.65, 1.0],
+    ),
+  );
+
+  static const BoxDecoration _degradadoMinimalista = BoxDecoration(
+    gradient: LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        Color(0x78000000),
+        Colors.transparent,
+        Colors.transparent,
+        Color(0x99000000),
+      ],
+      stops: [0.0, 0.20, 0.74, 1.0],
+    ),
+  );
+
+  bool get _hayEstadoEspecialActivo =>
+      (velocidadActual - 1.0).abs() > 0.02 ||
+      boostAudioActual > 1.005 ||
+      modoNocheActivo ||
+      bucleABActivo ||
+      (esZoomActivo?.call() ?? false);
+
+  void _abrirPanelOpciones(BuildContext context) {
+    alAntesDeAbrirOpciones?.call();
+    final capitulos = capitulosNotifier?.value ?? const [];
+    final idxCap = CapituloVideo.indiceEnPosicion(
+      capitulos,
+      estadoProgreso.value.posicionMs,
+    );
+    final tieneSiguienteCap =
+        capitulos.isNotEmpty && (idxCap + 1) < capitulos.length;
+
+    unawaited(
+      PanelLateralOpciones.mostrar(
+        context,
+        velocidadActual: velocidadActual,
+        boostAudioActual: boostAudioActual,
+        modoNocheActivo: modoNocheActivo,
+        esPantallaCompletaHorizontal: esPantallaCompletaHorizontal,
+        zoomActivo: esZoomActivo?.call() ?? false,
+        alRestablecerZoom: alRestablecerZoom,
+        alActivarPipNativo: alActivarPipNativo,
+        alMostrarModalVelocidad: alMostrarModalVelocidad,
+        alCambiarVelocidadRapida: alCambiarVelocidadRapida,
+        alMostrarAmplificadorAudio: alMostrarAmplificadorAudio,
+        alCambiarBoostRapido: alCambiarBoostRapido,
+        alCambiarModoNoche: alCambiarModoNoche,
+        alMostrarSincronizacion: alMostrarSincronizacion,
+        alMostrarInfoVideo: alMostrarInfoVideo,
+        alAlternarOrientacion: alAlternarOrientacion,
+        alLiberarOrientacion: alLiberarOrientacion,
+        cantidadCapitulos: capitulos.length,
+        alMostrarModalCapitulos: alMostrarModalCapitulos,
+        alSiguienteCapitulo: tieneSiguienteCap ? alSiguienteCapitulo : null,
+        esFavorito: esFavorito,
+        cantidadVideosPlaylist: cantidadVideosPlaylist,
+        hayAnterior: hayAnterior,
+        haySiguiente: haySiguiente,
+        alMostrarModalPistas: alMostrarModalPistas,
+        alMostrarPlaylist: alMostrarPlaylist,
+        alAlternarBloqueo: alAlternarBloqueo,
+        alMostrarModalAspecto: alMostrarModalAspecto,
+        alAlternarFavorito: alAlternarFavorito,
+        alCapturarPantalla: alCapturarPantalla,
+        alMostrarTemporizadorApagado: alMostrarTemporizadorApagado,
+        alMinimizar: alMinimizar,
+        alVideoAnterior: alVideoAnterior,
+        alSiguienteVideo: alSiguienteVideo,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Color(0xB3000000),
-            Colors.transparent,
-            Colors.transparent,
-            Color(0xCC000000),
-          ],
-          stops: [0.0, 0.25, 0.65, 1.0],
-        ),
-      ),
+    return ValueListenableBuilder<EstiloControlesReproductor>(
+      valueListenable: ServicioPreferencias.estiloControlesReproductorNotifier,
+      builder: (context, estilo, _) {
+        if (estilo.esMinimalista) {
+          return _construirHudMinimalista(context, estilo);
+        }
+        return DecoratedBox(
+          decoration: _degradadoEstandar,
+          child: SafeArea(
+            child: Column(
+              children: [
+                // 1. BARRA SUPERIOR (Regresar, Título, Hora/Batería, Favorito, Screenshot, Sleep Timer)
+                RepaintBoundary(child: _construirBarraSuperior(context)),
+
+                // 1.5 INSIGNIAS DE ESTADO ACTIVO (Velocidad, Boost, Modo Noche, Bucle A-B, Zoom)
+                RepaintBoundary(child: _construirBadgesEstadoHud()),
+
+                // 2. CONTROLES CENTRALES DESTACADOS (Anterior, -10s, Play/Pause 60px, +10s, Siguiente)
+                Expanded(
+                  child: RepaintBoundary(child: _construirControlesCentrales()),
+                ),
+
+                // 3. PANEL DE CONTROLES INFERIORES (TIMELINE + BOTONERA LIMPIA)
+                RepaintBoundary(child: _construirPanelInferior(context)),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// HUD minimalista (ultra-limpio o con riel lateral translúcido).
+  /// Mantiene aislados los RepaintBoundary para cero impacto a 144 Hz.
+  Widget _construirHudMinimalista(
+    BuildContext context,
+    EstiloControlesReproductor estilo,
+  ) {
+    final usaRielLateral = estilo.usaRielLateral;
+    final tieneEstadoEspecial = _hayEstadoEspecialActivo;
+
+    return DecoratedBox(
+      decoration: _degradadoMinimalista,
       child: SafeArea(
         child: Column(
           children: [
-            // 1. BARRA SUPERIOR (Regresar, Título, Hora/Batería, Favorito, Screenshot, Sleep Timer)
-            RepaintBoundary(child: _construirBarraSuperior(context)),
-
-            // 1.5 INSIGNIAS DE ESTADO ACTIVO (Velocidad, Boost, Modo Noche, Bucle A-B, Zoom)
-            RepaintBoundary(child: _construirBadgesEstadoHud()),
-
-            // 2. CONTROLES CENTRALES DESTACADOS (Anterior, -10s, Play/Pause 60px, +10s, Siguiente)
-            Expanded(
-              child: RepaintBoundary(child: _construirControlesCentrales()),
+            // 1. BARRA SUPERIOR MÍNIMA (Regresar + Título + [••• solo sin riel lateral])
+            RepaintBoundary(
+              child: _BarraSuperiorMinimalista(
+                tituloVideo: tituloVideo,
+                alRegresar: alRegresar,
+                mostrarBotonOpciones: !usaRielLateral,
+                tieneEstadoEspecial: tieneEstadoEspecial,
+                alAbrirOpciones: () => _abrirPanelOpciones(context),
+              ),
             ),
 
-            // 3. PANEL DE CONTROLES INFERIORES (TIMELINE + BOTONERA LIMPIA)
-            RepaintBoundary(child: _construirPanelInferior(context)),
+            // 2. CENTRO DESPEJADO (Solo Play/Pausa + riel lateral opcional en el borde derecho)
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Center(
+                    child: RepaintBoundary(
+                      child: _BotonPlayPauseAislado(
+                        estadoReproduccion: estadoReproduccion,
+                        alAlternarPlayPause: alAlternarPlayPause,
+                        tamano: 54,
+                        estiloMinimalista: true,
+                      ),
+                    ),
+                  ),
+                  if (usaRielLateral)
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 10),
+                        child: RepaintBoundary(
+                          child: _RielLateralMinimalista(
+                            esPantallaCompletaHorizontal:
+                                esPantallaCompletaHorizontal,
+                            tieneEstadoEspecial: tieneEstadoEspecial,
+                            alMostrarModalPistas: alMostrarModalPistas,
+                            alAlternarBloqueo: alAlternarBloqueo,
+                            alAlternarOrientacion: alAlternarOrientacion,
+                            alAbrirOpciones: () => _abrirPanelOpciones(context),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+
+            // 3. LÍNEA DE TIEMPO FINA DE UNA SOLA FILA (sin botonera inferior)
+            RepaintBoundary(
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 12, 8),
+                child: _BarraProgresoAislada(
+                  estadoProgreso: estadoProgreso,
+                  capitulosNotifier: capitulosNotifier,
+                  controladorVistaPrevia: controladorVistaPrevia,
+                  esHorizontal: esPantallaCompletaHorizontal,
+                  modoCompacto: true,
+                  alMostrarModalCapitulos: alMostrarModalCapitulos,
+                  alIniciarCambioProgreso: alIniciarCambioProgreso,
+                  alCambiarProgreso: alCambiarProgreso,
+                  alFinalizarCambioProgreso: alFinalizarCambioProgreso,
+                  accionFinal: usaRielLateral
+                      ? null
+                      : IconButton(
+                          icon: Icon(
+                            esPantallaCompletaHorizontal
+                                ? Icons.fullscreen_exit_rounded
+                                : Icons.fullscreen_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                          tooltip: esPantallaCompletaHorizontal
+                              ? 'Modo vertical'
+                              : 'Pantalla completa',
+                          padding: const EdgeInsets.all(6),
+                          constraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 36,
+                          ),
+                          onPressed: alAlternarOrientacion,
+                        ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -558,40 +744,7 @@ class ControlesReproductor extends StatelessWidget {
               padding: const EdgeInsets.all(8),
               constraints: const BoxConstraints(),
               tooltip: 'Más opciones',
-              onPressed: () {
-                alAntesDeAbrirOpciones?.call();
-                final capitulos = capitulosNotifier?.value ?? const [];
-                final idxCap = CapituloVideo.indiceEnPosicion(
-                  capitulos,
-                  estadoProgreso.value.posicionMs,
-                );
-                final tieneSiguienteCap =
-                    capitulos.isNotEmpty && (idxCap + 1) < capitulos.length;
-
-                PanelLateralOpciones.mostrar(
-                  context,
-                  velocidadActual: velocidadActual,
-                  boostAudioActual: boostAudioActual,
-                  modoNocheActivo: modoNocheActivo,
-                  esPantallaCompletaHorizontal: esPantallaCompletaHorizontal,
-                  zoomActivo: esZoomActivo?.call() ?? false,
-                  alRestablecerZoom: alRestablecerZoom,
-                  alActivarPipNativo: alActivarPipNativo,
-                  alMostrarModalVelocidad: alMostrarModalVelocidad,
-                  alCambiarVelocidadRapida: alCambiarVelocidadRapida,
-                  alMostrarAmplificadorAudio: alMostrarAmplificadorAudio,
-                  alCambiarBoostRapido: alCambiarBoostRapido,
-                  alCambiarModoNoche: alCambiarModoNoche,
-                  alMostrarSincronizacion: alMostrarSincronizacion,
-                  alMostrarInfoVideo: alMostrarInfoVideo,
-                  alAlternarOrientacion: alAlternarOrientacion,
-                  alLiberarOrientacion: alLiberarOrientacion,
-                  cantidadCapitulos: capitulos.length,
-                  alMostrarModalCapitulos: alMostrarModalCapitulos,
-                  alSiguienteCapitulo:
-                      tieneSiguienteCap ? alSiguienteCapitulo : null,
-                );
-              },
+              onPressed: () => _abrirPanelOpciones(context),
             ),
           ],
         ),
@@ -604,10 +757,34 @@ class ControlesReproductor extends StatelessWidget {
 /// Al estar aislado con su propio ValueListenableBuilder y RepaintBoundary, el avance continuo del tiempo
 /// redibuja únicamente este componente, dejando estáticos todos los botones y degradados.
 class _BarraProgresoAislada extends StatelessWidget {
+  static const SliderThemeData _temaSliderEstandar = SliderThemeData(
+    trackHeight: 3.5,
+    activeTrackColor: ColoresApp.barraProgreso,
+    secondaryActiveTrackColor: Color(0x66FFFFFF),
+    inactiveTrackColor: Color(0x33FFFFFF),
+    thumbColor: ColoresApp.barraProgreso,
+    thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6.5),
+    overlayColor: Color(0x38FF2A54),
+    overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
+  );
+
+  static const SliderThemeData _temaSliderCompacto = SliderThemeData(
+    trackHeight: 2.6,
+    activeTrackColor: ColoresApp.barraProgreso,
+    secondaryActiveTrackColor: Color(0x55FFFFFF),
+    inactiveTrackColor: Color(0x2EFFFFFF),
+    thumbColor: ColoresApp.barraProgreso,
+    thumbShape: RoundSliderThumbShape(enabledThumbRadius: 5.5),
+    overlayColor: Color(0x33FF2A54),
+    overlayShape: RoundSliderOverlayShape(overlayRadius: 12),
+  );
+
   final ValueNotifier<EstadoProgresoReproductor> estadoProgreso;
   final ValueNotifier<List<CapituloVideo>>? capitulosNotifier;
   final ControladorVistaPreviaScrubber? controladorVistaPrevia;
   final bool esHorizontal;
+  final bool modoCompacto;
+  final Widget? accionFinal;
   final VoidCallback? alMostrarModalCapitulos;
   final ValueChanged<double>? alIniciarCambioProgreso;
   final ValueChanged<double> alCambiarProgreso;
@@ -618,6 +795,8 @@ class _BarraProgresoAislada extends StatelessWidget {
     this.capitulosNotifier,
     this.controladorVistaPrevia,
     this.esHorizontal = false,
+    this.modoCompacto = false,
+    this.accionFinal,
     this.alMostrarModalCapitulos,
     this.alIniciarCambioProgreso,
     required this.alCambiarProgreso,
@@ -626,6 +805,9 @@ class _BarraProgresoAislada extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final separacion = modoCompacto ? 6.0 : 8.0;
+    final tamanoFuente = modoCompacto ? 12.0 : 13.0;
+
     return RepaintBoundary(
       child: ValueListenableBuilder<EstadoProgresoReproductor>(
         valueListenable: estadoProgreso,
@@ -649,7 +831,7 @@ class _BarraProgresoAislada extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (capitulosNotifier != null)
+              if (!modoCompacto && capitulosNotifier != null)
                 _PastillaCapituloActual(
                   capitulosNotifier: capitulosNotifier!,
                   posicionMs: posicionActualMs,
@@ -659,14 +841,14 @@ class _BarraProgresoAislada extends StatelessWidget {
                 children: [
                   Text(
                     ModeloVideo.formatearTiempo(posicionActualMs),
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: Colors.white,
-                      fontSize: 13,
+                      fontSize: tamanoFuente,
                       fontWeight: FontWeight.w600,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  SizedBox(width: separacion),
 
                   // Barra de progreso (Slider) con separadores de capítulos y vista previa flotante
                   Expanded(
@@ -693,20 +875,9 @@ class _BarraProgresoAislada extends StatelessWidget {
                                     ?.cancelarArrastreSiActivo();
                               },
                               child: SliderTheme(
-                                data: const SliderThemeData(
-                                  trackHeight: 3.5,
-                                  activeTrackColor: ColoresApp.barraProgreso,
-                                  secondaryActiveTrackColor: Color(0x66FFFFFF),
-                                  inactiveTrackColor: Color(0x33FFFFFF),
-                                  thumbColor: ColoresApp.barraProgreso,
-                                  thumbShape: RoundSliderThumbShape(
-                                    enabledThumbRadius: 6.5,
-                                  ),
-                                  overlayColor: Color(0x38FF2A54),
-                                  overlayShape: RoundSliderOverlayShape(
-                                    overlayRadius: 14,
-                                  ),
-                                ),
+                                data: modoCompacto
+                                    ? _temaSliderCompacto
+                                    : _temaSliderEstandar,
                                 child: Slider(
                                   value: valorProgreso,
                                   secondaryTrackValue: ratioBuffer,
@@ -751,7 +922,7 @@ class _BarraProgresoAislada extends StatelessWidget {
                       },
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  SizedBox(width: separacion),
 
                   // Tiempo restante o duración total (tocable para alternar al instante)
                   ValueListenableBuilder<bool>(
@@ -785,11 +956,13 @@ class _BarraProgresoAislada extends StatelessWidget {
                             ),
                             child: Text(
                               textoTiempo,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: Colors.white70,
-                                fontSize: 13,
+                                fontSize: tamanoFuente,
                                 fontWeight: FontWeight.w500,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                           ),
@@ -797,6 +970,10 @@ class _BarraProgresoAislada extends StatelessWidget {
                       );
                     },
                   ),
+                  if (accionFinal != null) ...[
+                    const SizedBox(width: 2),
+                    accionFinal!,
+                  ],
                 ],
               ),
             ],
@@ -1145,11 +1322,13 @@ class _BotonPlayPauseAislado extends StatelessWidget {
   final ValueNotifier<EstadoReproduccionVideo> estadoReproduccion;
   final VoidCallback alAlternarPlayPause;
   final double tamano;
+  final bool estiloMinimalista;
 
   const _BotonPlayPauseAislado({
     required this.estadoReproduccion,
     required this.alAlternarPlayPause,
     this.tamano = 58.0,
+    this.estiloMinimalista = false,
   });
 
   @override
@@ -1170,34 +1349,274 @@ class _BotonPlayPauseAislado extends StatelessWidget {
           );
         }
 
-        return InkWell(
-          onTap: alAlternarPlayPause,
-          borderRadius: BorderRadius.circular(tamano / 2),
-          child: Container(
-            width: tamano,
-            height: tamano,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 2.2),
-              color: Colors.black.withValues(alpha: 0.4),
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.black45,
-                  blurRadius: 10,
-                  offset: Offset(0, 2),
+        return Semantics(
+          button: true,
+          label: estado.reproduciendo ? 'Pausar' : 'Reproducir',
+          child: InkWell(
+            onTap: alAlternarPlayPause,
+            borderRadius: BorderRadius.circular(tamano / 2),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: estiloMinimalista
+                      ? Colors.white.withValues(alpha: 0.85)
+                      : Colors.white,
+                  width: estiloMinimalista ? 1.6 : 2.2,
                 ),
-              ],
-            ),
-            child: Icon(
-              estado.reproduciendo
-                  ? Icons.pause_rounded
-                  : Icons.play_arrow_rounded,
-              color: Colors.white,
-              size: tamano * 0.58,
+                color: Colors.black.withValues(
+                  alpha: estiloMinimalista ? 0.30 : 0.40,
+                ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Colors.black45,
+                    blurRadius: 10,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: SizedBox(
+                width: tamano,
+                height: tamano,
+                child: Icon(
+                  estado.reproduciendo
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                  color: Colors.white,
+                  size: tamano * 0.58,
+                ),
+              ),
             ),
           ),
         );
       },
+    );
+  }
+}
+
+/// Barra superior ultra-limpia del modo minimalista: únicamente regresar, título y
+/// opcionalmente un botón de opciones cuando no se usa riel lateral.
+class _BarraSuperiorMinimalista extends StatelessWidget {
+  final String tituloVideo;
+  final VoidCallback alRegresar;
+  final bool mostrarBotonOpciones;
+  final bool tieneEstadoEspecial;
+  final VoidCallback alAbrirOpciones;
+
+  const _BarraSuperiorMinimalista({
+    required this.tituloVideo,
+    required this.alRegresar,
+    required this.mostrarBotonOpciones,
+    required this.tieneEstadoEspecial,
+    required this.alAbrirOpciones,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 4),
+      child: Row(
+        children: [
+          Semantics(
+            button: true,
+            label: 'Regresar',
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: alRegresar,
+                borderRadius: BorderRadius.circular(20),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.36),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      width: 0.8,
+                    ),
+                  ),
+                  child: const SizedBox(
+                    width: 38,
+                    height: 38,
+                    child: Icon(
+                      Icons.arrow_back_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              tituloVideo,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w500,
+                letterSpacing: 0.15,
+                shadows: [Shadow(color: Colors.black87, blurRadius: 8)],
+              ),
+            ),
+          ),
+          if (mostrarBotonOpciones) ...[
+            const SizedBox(width: 8),
+            _BotonRielLateral(
+              icono: Icons.more_horiz_rounded,
+              tooltip: 'Más opciones',
+              mostrarIndicadorActivo: tieneEstadoEspecial,
+              conFondoCircular: true,
+              alPresionar: alAbrirOpciones,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Cápsula vertical translúcida acoplada al lateral derecho en el modo
+/// "Minimalista lateral". Usa DecoratedBox puro (sin BackdropFilter) para 144 Hz constantes.
+class _RielLateralMinimalista extends StatelessWidget {
+  final bool esPantallaCompletaHorizontal;
+  final bool tieneEstadoEspecial;
+  final VoidCallback alMostrarModalPistas;
+  final VoidCallback alAlternarBloqueo;
+  final VoidCallback alAlternarOrientacion;
+  final VoidCallback alAbrirOpciones;
+
+  const _RielLateralMinimalista({
+    required this.esPantallaCompletaHorizontal,
+    required this.tieneEstadoEspecial,
+    required this.alMostrarModalPistas,
+    required this.alAlternarBloqueo,
+    required this.alAlternarOrientacion,
+    required this.alAbrirOpciones,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.44),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.14),
+          width: 0.85,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+        child: SingleChildScrollView(
+          physics: const ClampingScrollPhysics(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _BotonRielLateral(
+                icono: Icons.subtitles_outlined,
+                tooltip: 'Subtítulos / Audio',
+                alPresionar: alMostrarModalPistas,
+              ),
+              const SizedBox(height: 2),
+              _BotonRielLateral(
+                icono: Icons.lock_outline_rounded,
+                tooltip: 'Bloquear pantalla',
+                alPresionar: alAlternarBloqueo,
+              ),
+              const SizedBox(height: 2),
+              _BotonRielLateral(
+                icono: esPantallaCompletaHorizontal
+                    ? Icons.fullscreen_exit_rounded
+                    : Icons.fullscreen_rounded,
+                tooltip: esPantallaCompletaHorizontal
+                    ? 'Modo vertical'
+                    : 'Pantalla completa',
+                alPresionar: alAlternarOrientacion,
+              ),
+              const SizedBox(height: 2),
+              _BotonRielLateral(
+                icono: Icons.more_horiz_rounded,
+                tooltip: 'Más opciones',
+                mostrarIndicadorActivo: tieneEstadoEspecial,
+                alPresionar: alAbrirOpciones,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BotonRielLateral extends StatelessWidget {
+  final IconData icono;
+  final String tooltip;
+  final bool mostrarIndicadorActivo;
+  final bool conFondoCircular;
+  final VoidCallback alPresionar;
+
+  const _BotonRielLateral({
+    required this.icono,
+    required this.tooltip,
+    this.mostrarIndicadorActivo = false,
+    this.conFondoCircular = false,
+    required this.alPresionar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final contenido = SizedBox(
+      width: 38,
+      height: 38,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Icon(icono, color: Colors.white, size: 20),
+          if (mostrarIndicadorActivo)
+            const Positioned(
+              top: 7,
+              right: 7,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: ColoresApp.acentoPrimario,
+                  shape: BoxShape.circle,
+                ),
+                child: SizedBox(width: 6, height: 6),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: alPresionar,
+            borderRadius: BorderRadius.circular(19),
+            child: conFondoCircular
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.36),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.12),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: contenido,
+                  )
+                : contenido,
+          ),
+        ),
+      ),
     );
   }
 }

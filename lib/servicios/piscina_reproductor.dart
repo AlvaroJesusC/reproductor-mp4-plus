@@ -18,7 +18,7 @@ class InstanciaMotorVideo {
 /// Pool precalentado (*Pre-Warmed Player Pool*) para `libmpv` / `media_kit`.
 ///
 /// Mantiene una instancia viva en reposo con aceleración por hardware y
-/// búsqueda ultrarrápida por keyframes (`hr-seek=no`) ya configuradas,
+/// búsqueda exacta por defecto (`hr-seek=yes` + `hr-seek-framedrop=yes`),
 /// reduciendo el arranque de cada video de ~350 ms a <50 ms.
 class PiscinaReproductor {
   PiscinaReproductor._();
@@ -51,10 +51,11 @@ class PiscinaReproductor {
     }
     await setProp('hwdec-codecs', 'all');
 
-    // Fast-Seeking instantáneo por keyframes (~20-60 ms en vez de ~1 s):
-    // evita decodificar 150-250 frames intermedios en saltos normales.
-    // La precisión exacta se invoca explícitamente solo en búsqueda fina.
-    await setProp('hr-seek', 'no');
+    // Búsqueda exacta en saltos absolutos (±10 s, capítulos, soltar barra,
+    // reanudación) para nunca rebotar al keyframe anterior en videos con GOP
+    // largo (10-15 s) ni repetir el mismo frame. El arrastre continuo en vivo
+    // solicita explícitamente `absolute+keyframes`.
+    await setProp('hr-seek', 'yes');
     await setProp('hr-seek-framedrop', 'yes');
     await setProp('vd-lavc-fast', 'yes');
 
@@ -163,7 +164,7 @@ class PiscinaReproductor {
           await platform.setProperty('audio-normalize-downmix', 'no');
           await platform.setProperty('sub-delay', '0');
           await platform.setProperty('audio-delay', '0');
-          await platform.setProperty('hr-seek', 'no');
+          await platform.setProperty('hr-seek', 'yes');
         } catch (_) {}
       }
 

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../constantes/colores_app.dart';
+import '../../modelos/modelo_opciones_reproduccion.dart';
 import '../../modelos/modelo_orden_videos.dart';
 import '../../servicios/servicio_preferencias.dart';
 
@@ -132,6 +133,25 @@ class PestanaAjustesState extends State<PestanaAjustes>
         const SizedBox(height: 8),
         _TarjetaGrupoAjustes(
           children: [
+            ValueListenableBuilder<EstiloControlesReproductor>(
+              valueListenable:
+                  ServicioPreferencias.estiloControlesReproductorNotifier,
+              builder: (context, estiloActual, _) {
+                return _SelectorEstiloControlesAjuste(
+                  estiloActual: estiloActual,
+                  alSeleccionar: (nuevoEstilo) {
+                    if (nuevoEstilo == estiloActual) return;
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(
+                      ServicioPreferencias.guardarEstiloControlesReproductor(
+                        nuevoEstilo,
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+            const _DivisorAjustes(),
             ValueListenableBuilder<bool>(
               valueListenable:
                   ServicioPreferencias.controlesEnLineaPanelNotifier,
@@ -614,13 +634,189 @@ class _FilaAccionAjuste extends StatelessWidget {
                     ),
                   ],
                   const SizedBox(width: 4),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: ColoresApp.textoAtenuado,
-                    size: 20,
-                  ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: ColoresApp.textoAtenuado,
+                      size: 20,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+  }
+}
+
+/// Selector segmentado de 3 modos para el HUD del reproductor:
+/// Estándar (actual por defecto), Minimalista (ultra-limpio) y Lateral (cápsula lateral).
+class _SelectorEstiloControlesAjuste extends StatelessWidget {
+  final EstiloControlesReproductor estiloActual;
+  final ValueChanged<EstiloControlesReproductor> alSeleccionar;
+
+  const _SelectorEstiloControlesAjuste({
+    required this.estiloActual,
+    required this.alSeleccionar,
+  });
+
+  IconData _iconoParaEstilo(EstiloControlesReproductor estilo) =>
+      switch (estilo) {
+        EstiloControlesReproductor.estandar => Icons.dashboard_rounded,
+        EstiloControlesReproductor.minimalista => Icons.crop_free_rounded,
+        EstiloControlesReproductor.minimalistaLateral =>
+          Icons.view_sidebar_rounded,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final sinAnimacion = MediaQuery.disableAnimationsOf(context);
+    final duracion = sinAnimacion
+        ? Duration.zero
+        : const Duration(milliseconds: 160);
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              const _IconoAjuste(icono: Icons.view_compact_alt_rounded),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Estilo de controles del reproductor',
+                      style: TextStyle(
+                        color: ColoresApp.textoPrincipal,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      estiloActual.descripcion,
+                      style: const TextStyle(
+                        color: ColoresApp.textoSecundario,
+                        fontSize: 12,
+                        height: 1.32,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: ColoresApp.fondoSecundario,
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: ColoresApp.bordeSutil, width: 0.9),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: Row(
+                children: [
+                  for (final estilo in EstiloControlesReproductor.values) ...[
+                    if (estilo.index > 0) const SizedBox(width: 3),
+                    Expanded(
+                      child: _SegmentoEstiloControl(
+                        icono: _iconoParaEstilo(estilo),
+                        etiqueta: estilo.etiqueta,
+                        seleccionado: estilo == estiloActual,
+                        duracion: duracion,
+                        alPresionar: () => alSeleccionar(estilo),
+                      ),
+                    ),
+                  ],
                 ],
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SegmentoEstiloControl extends StatelessWidget {
+  final IconData icono;
+  final String etiqueta;
+  final bool seleccionado;
+  final Duration duracion;
+  final VoidCallback alPresionar;
+
+  const _SegmentoEstiloControl({
+    required this.icono,
+    required this.etiqueta,
+    required this.seleccionado,
+    required this.duracion,
+    required this.alPresionar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: seleccionado,
+      label: 'Estilo de controles $etiqueta',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: alPresionar,
+          borderRadius: BorderRadius.circular(8.5),
+          child: AnimatedContainer(
+            duration: duracion,
+            curve: Curves.easeOutCubic,
+            constraints: const BoxConstraints(minHeight: 38),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+            decoration: BoxDecoration(
+              color: seleccionado
+                  ? ColoresApp.acentoPrimario.withValues(alpha: 0.20)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(8.5),
+              border: Border.all(
+                color: seleccionado
+                    ? ColoresApp.acentoPrimario.withValues(alpha: 0.72)
+                    : Colors.transparent,
+                width: 1.0,
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icono,
+                  size: 15,
+                  color: seleccionado
+                      ? ColoresApp.acentoPrimario
+                      : ColoresApp.textoSecundario,
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    etiqueta,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: seleccionado
+                          ? ColoresApp.textoPrincipal
+                          : ColoresApp.textoSecundario,
+                      fontSize: 12,
+                      fontWeight:
+                          seleccionado ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

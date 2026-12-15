@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_capitulo_video.dart';
+import '../../modelos/modelo_opciones_reproduccion.dart';
+import '../../servicios/servicio_preferencias.dart';
 
 /// Botón contextual estilo Crunchyroll ("Saltar intro" / "Saltar outro" / "Saltar créditos")
 /// posicionado abajo a la derecha encima de la línea de tiempo del video.
@@ -31,64 +33,72 @@ class BotonSaltarCapitulo extends StatelessWidget {
         ? Duration.zero
         : const Duration(milliseconds: 180);
 
-    // Encima de la línea de tiempo cuando el HUD está visible; esquina inferior
-    // derecha sobre el video cuando los controles están ocultos.
-    final bottomOffset = (controlesVisibles ? 106.0 : 24.0) + insets.bottom;
-    final rightOffset = 16.0 + insets.right;
+    return ValueListenableBuilder<EstiloControlesReproductor>(
+      valueListenable: ServicioPreferencias.estiloControlesReproductorNotifier,
+      builder: (context, estiloHud, _) {
+        // Encima de la línea de tiempo cuando el HUD está visible (más bajo en modo
+        // minimalista al no existir la segunda fila de botones); esquina inferior
+        // derecha sobre el video cuando los controles están ocultos.
+        final alturaHudVisible = estiloHud.esMinimalista ? 64.0 : 106.0;
+        final bottomOffset =
+            (controlesVisibles ? alturaHudVisible : 24.0) + insets.bottom;
+        final rightOffset = 16.0 + insets.right;
 
-    return AnimatedPositioned(
-      duration: duracionMovimiento,
-      curve: Curves.easeInOut,
-      bottom: bottomOffset,
-      right: rightOffset,
-      child: RepaintBoundary(
-        child: ValueListenableBuilder<CapituloSaltarActivo?>(
-          valueListenable: capituloSaltarNotifier,
-          builder: (context, activo, _) {
-            if (activo == null) {
-              return AnimatedSwitcher(
-                duration: duracionAparicion,
-                child: const SizedBox.shrink(),
-              );
-            }
-
-            if (velocidad2xNotifier != null) {
-              return ValueListenableBuilder<bool>(
-                valueListenable: velocidad2xNotifier!,
-                builder: (context, velocidad2x, _) {
+        return AnimatedPositioned(
+          duration: duracionMovimiento,
+          curve: Curves.easeInOut,
+          bottom: bottomOffset,
+          right: rightOffset,
+          child: RepaintBoundary(
+            child: ValueListenableBuilder<CapituloSaltarActivo?>(
+              valueListenable: capituloSaltarNotifier,
+              builder: (context, activo, _) {
+                if (activo == null) {
                   return AnimatedSwitcher(
                     duration: duracionAparicion,
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    child: velocidad2x
-                        ? const SizedBox.shrink()
-                        : _CapsulaSaltarCrunchyroll(
-                            key: ValueKey(
-                              '${activo.capituloOrigen.indice}_${activo.tipo.name}',
-                            ),
-                            etiqueta: activo.tipo.etiquetaBoton,
-                            alPresionar: () => alSaltar(activo),
-                          ),
+                    child: const SizedBox.shrink(),
                   );
-                },
-              );
-            }
+                }
 
-            return AnimatedSwitcher(
-              duration: duracionAparicion,
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              child: _CapsulaSaltarCrunchyroll(
-                key: ValueKey(
-                  '${activo.capituloOrigen.indice}_${activo.tipo.name}',
-                ),
-                etiqueta: activo.tipo.etiquetaBoton,
-                alPresionar: () => alSaltar(activo),
-              ),
-            );
-          },
-        ),
-      ),
+                if (velocidad2xNotifier != null) {
+                  return ValueListenableBuilder<bool>(
+                    valueListenable: velocidad2xNotifier!,
+                    builder: (context, velocidad2x, _) {
+                      return AnimatedSwitcher(
+                        duration: duracionAparicion,
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        child: velocidad2x
+                            ? const SizedBox.shrink()
+                            : _CapsulaSaltarCrunchyroll(
+                                key: ValueKey(
+                                  '${activo.capituloOrigen.indice}_${activo.tipo.name}',
+                                ),
+                                etiqueta: activo.tipo.etiquetaBoton,
+                                alPresionar: () => alSaltar(activo),
+                              ),
+                      );
+                    },
+                  );
+                }
+
+                return AnimatedSwitcher(
+                  duration: duracionAparicion,
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  child: _CapsulaSaltarCrunchyroll(
+                    key: ValueKey(
+                      '${activo.capituloOrigen.indice}_${activo.tipo.name}',
+                    ),
+                    etiqueta: activo.tipo.etiquetaBoton,
+                    alPresionar: () => alSaltar(activo),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      },
     );
   }
 }

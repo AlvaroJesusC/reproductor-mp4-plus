@@ -305,13 +305,19 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   int _indiceCapituloOSD = 0;
   Timer? _temporizadorOcultarOSD;
 
-  // Fast-Seeking por Keyframes y cola single-flight sin solapamiento a 144Hz
+  // Fast-Seeking por Keyframes en arrastre y saltos exactos coalescidos en ráfaga a 144Hz
+  static const Duration _debounceSaltoRapido = Duration(milliseconds: 180);
   bool _arrastrandoScrubber = false;
   DateTime _ultimoFastSeekTimestamp = DateTime.fromMillisecondsSinceEpoch(0);
   final AcumuladorSaltoRapido _acumuladorSalto = AcumuladorSaltoRapido();
+  final ValueNotifier<bool> _enRafagaSaltoNotifier = ValueNotifier<bool>(false);
   bool _seekEnVuelo = false;
   int? _seekPendienteMs;
   bool _seekPendienteExacto = false;
+  int? _saltoPendienteDespachoMs;
+  TapDownDetails? _ultimoDetalleDobleToque;
+  Timer? _temporizadorDespachoSalto;
+  Timer? _temporizadorFinRafagaSalto;
   Timer? _temporizadorGuardarSeek;
 
   // Optimización de I/O en disco (Throttling) y control de reanudación fiable
@@ -503,7 +509,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         return;
       }
 
-      // Adquirir instancia precalentada del pool (<50ms) con hr-seek=no y mediacodec
+      // Adquirir instancia precalentada del pool (<50ms) con hr-seek=yes y mediacodec
       final instanciaMotor = await PiscinaReproductor.instancia.adquirir();
       _reproductor = instanciaMotor.reproductor;
       _controladorVideo = instanciaMotor.controlador;
@@ -546,6 +552,9 @@ class _PantallaReproductorState extends State<PantallaReproductor>
           return;
         }
         final posMs = pos.inMilliseconds;
+        if (_acumuladorSalto.debeIgnorarPosicionMotor(posMs)) {
+          return;
+        }
         final durMotorMs = _reproductor.state.duration.inMilliseconds;
         final durMs = durMotorMs > 0 ? durMotorMs : _videoActual.duracionTotalMs;
 
@@ -840,7 +849,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _ultimaPosicionValidaMs = 0;
     _usuarioHizoSeekManual = false;
     _estabaReproduciendoMotor = false;
-    _acumuladorSalto.reiniciar();
+    _cancelarSaltoPendienteYReiniciar();
+    _ultimoDetalleDobleToque = null;
     _seekEnVuelo = false;
     _seekPendienteMs = null;
     _seekPendienteExacto = false;
@@ -1232,6 +1242,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   /// Regresa inmediatamente y deja que la biblioteca absorba la rotación.
   void _manejarSalida() {
     if (_estaSaliendo) return;
+    _cancelarSaltoPendienteYReiniciar();
     _estaSaliendo = true;
     _idCargaVideo++;
     _cancelarCuentaRegresivaAutoplay();
@@ -1278,6 +1289,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       return;
     }
 
+    _forzarDespachoSaltoPendiente();
+    _finalizarRafagaSalto();
     _estaSaliendo = true;
     _idCargaVideo++;
     _cancelarCuentaRegresivaAutoplay();
@@ -1335,8 +1348,11 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       reproduciendo: _reproductor.state.playing,
       cargando: _reproductor.state.buffering,
     );
+    final posicionEfectivaMs =
+        _acumuladorSalto.obtenerPosicionOptimistaActiva() ??
+        _reproductor.state.position.inMilliseconds;
     _actualizarProgreso(
-      posicionMs: _reproductor.state.position.inMilliseconds,
+      posicionMs: posicionEfectivaMs,
       duracionMs: _reproductor.state.duration.inMilliseconds,
       bufferMs: _reproductor.state.buffer.inMilliseconds,
     );
@@ -1350,6 +1366,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   /// Alterna play y pause.
   void _alternarPlayPause() {
     if (!_estaInicializado || _estaSaliendo) return;
+    _forzarDespachoSaltoPendiente();
+    _finalizarRafagaSalto();
     final estabaReproduciendo = _reproductor.state.playing;
     final estabaCompletado = _reproductor.state.completed;
 
@@ -1410,15 +1428,20 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     });
   }
 
-  /// Ejecuta un seek nativo instantáneo por keyframes (`hr-seek=no`) o exacto
-  /// (`absolute+exact` únicamente para Búsqueda Fina), usando cola single-flight
-  /// para no saturar `libmpv`/`mediacodec` cuando llegan múltiples saltos seguidos.
-  void _despacharSeek(int destinoMs, {bool exacto = false}) {
+  /// Ejecuta un seek nativo exacto (`hr-seek=yes` en saltos finales / ±10s) o
+  /// por keyframes (`absolute+keyframes` solo durante arrastre continuo), usando
+  /// cola single-flight para no saturar `libmpv`/`MediaCodec` cuando llegan
+  /// múltiples solicitudes seguidas.
+  void _despacharSeek(int destinoMs, {bool exacto = true}) {
     if (!_estaInicializado || _estaSaliendo) return;
+
+    if (exacto) {
+      _acumuladorSalto.marcarSeekDespachado(destinoMs);
+    }
 
     if (_seekEnVuelo) {
       _seekPendienteMs = destinoMs;
-      _seekPendienteExacto = exacto;
+      _seekPendienteExacto = exacto || _seekPendienteExacto;
       return;
     }
 
@@ -1428,6 +1451,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       if (_estaSaliendo || !mounted || idCargaActual != _idCargaVideo) {
         _seekEnVuelo = false;
         _seekPendienteMs = null;
+        _seekPendienteExacto = false;
         return;
       }
 
@@ -1443,28 +1467,71 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     }));
   }
 
-  Future<void> _ejecutarSeekNativo(int destinoMs, {bool exacto = false}) async {
+  Future<void> _ejecutarSeekNativo(int destinoMs, {bool exacto = true}) async {
     try {
-      if (exacto) {
+      if (!exacto) {
         final dynamic platform = _reproductor.platform;
         if (platform != null) {
           final segundos = (destinoMs / 1000.0).toStringAsFixed(4);
-          await platform.command(<String>['seek', segundos, 'absolute+exact']);
+          await platform.command(<String>[
+            'seek',
+            segundos,
+            'absolute+keyframes',
+          ]);
           return;
         }
       }
-      // Con `hr-seek=no` en el motor, `seek()` salta directo al keyframe más
-      // cercano (~20-60ms) y actualiza limpiamente el estado `completed`.
+      // Con `hr-seek=yes` en el motor, `seek()` aterriza en el segundo exacto
+      // sin rebotar al keyframe anterior y actualiza limpiamente `completed`.
       await _reproductor.seek(Duration(milliseconds: destinoMs));
     } catch (_) {}
   }
 
-  /// Ejecuta un salto relativo acumulativo (+10s / -10s) con feedback en el frame 0.
-  void _ejecutarSaltoRelativo(int deltaSegundos) {
+  /// Despacha de inmediato cualquier salto rápido acumulado que aún espere el
+  /// vencimiento del debounce (ej. al pausar, bloquear o minimizar a PiP).
+  void _forzarDespachoSaltoPendiente() {
+    _temporizadorDespachoSalto?.cancel();
+    _temporizadorDespachoSalto = null;
+    final pendienteMs = _saltoPendienteDespachoMs;
+    _saltoPendienteDespachoMs = null;
+    if (pendienteMs != null && _estaInicializado && !_estaSaliendo) {
+      _despacharSeek(pendienteMs, exacto: true);
+    }
+  }
+
+  /// Finaliza el modo de ráfaga táctil en pantalla (vuelve al doble toque normal).
+  void _finalizarRafagaSalto() {
+    _temporizadorFinRafagaSalto?.cancel();
+    _temporizadorFinRafagaSalto = null;
+    if (_enRafagaSaltoNotifier.value) {
+      _enRafagaSaltoNotifier.value = false;
+    }
+  }
+
+  /// Cancela cualquier salto pendiente y limpia el acumulador de ráfagas.
+  void _cancelarSaltoPendienteYReiniciar() {
+    _temporizadorDespachoSalto?.cancel();
+    _temporizadorDespachoSalto = null;
+    _saltoPendienteDespachoMs = null;
+    _finalizarRafagaSalto();
+    _acumuladorSalto.reiniciar();
+  }
+
+  /// Ejecuta un salto relativo acumulativo (+10s / -10s) con feedback en el frame 0
+  /// y despacho coalescido exacto para evitar colisiones en `MediaCodec`.
+  void _ejecutarSaltoRelativo(
+    int deltaSegundos, {
+    bool activarRafagaPantalla = false,
+  }) {
     if (!_estaInicializado || _estaSaliendo) return;
     final durMotorMs = _reproductor.state.duration.inMilliseconds;
     final durMs = durMotorMs > 0 ? durMotorMs : _videoActual.duracionTotalMs;
-    final posMotorMs = _reproductor.state.position.inMilliseconds;
+    final posCrudaMotorMs = _reproductor.state.position.inMilliseconds;
+    final posMotorMs = _reproductor.state.completed &&
+            posCrudaMotorMs <= 0 &&
+            durMs > 0
+        ? durMs
+        : posCrudaMotorMs;
 
     final resultado = _acumuladorSalto.registrarSalto(
       deltaSegundos: deltaSegundos,
@@ -1478,8 +1545,35 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _mostrarOSDSeek(resultado.deltaAcumuladoSegundos, resultado.destinoMs);
     _reiniciarTemporizadorOcultarControles();
 
-    // 2. Despachar seek rápido por keyframe sin solapamiento + guardado debounced
-    _despacharSeek(resultado.destinoMs, exacto: false);
+    // 2. Si el salto nació de un doble toque en pantalla, permitir toques
+    //    consecutivos instantáneos (0 ms) estilo YouTube durante la ventana activa.
+    if (activarRafagaPantalla) {
+      if (!_enRafagaSaltoNotifier.value) {
+        _enRafagaSaltoNotifier.value = true;
+      }
+      _temporizadorFinRafagaSalto?.cancel();
+      _temporizadorFinRafagaSalto = Timer(
+        _acumuladorSalto.ventanaAcumulacion,
+        () {
+          if (mounted && !_estaSaliendo) {
+            _finalizarRafagaSalto();
+          }
+        },
+      );
+    }
+
+    // 3. Coalescer ráfagas rápidas en un único seek exacto (evita que múltiples
+    //    seeks en <180 ms bloqueen MediaCodec repitiendo el mismo fotograma).
+    _saltoPendienteDespachoMs = resultado.destinoMs;
+    _temporizadorDespachoSalto?.cancel();
+    _temporizadorDespachoSalto = Timer(_debounceSaltoRapido, () {
+      if (!mounted || _estaSaliendo) return;
+      final destinoFinalMs = _saltoPendienteDespachoMs;
+      _saltoPendienteDespachoMs = null;
+      if (destinoFinalMs != null) {
+        _despacharSeek(destinoFinalMs, exacto: true);
+      }
+    });
     _programarGuardadoTrasSeek(resultado.destinoMs);
   }
 
@@ -1503,7 +1597,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   void _iniciarCambioProgreso(double ratio) {
     if (!_estaInicializado || _estaSaliendo) return;
     _arrastrandoScrubber = true;
-    _acumuladorSalto.reiniciar();
+    _cancelarSaltoPendienteYReiniciar();
     _temporizadorOcultarControles?.cancel();
     final duracionMs = _reproductor.state.duration.inMilliseconds;
     _controladorVistaPrevia.alIniciarArrastre(ratio, duracionMs);
@@ -1526,16 +1620,14 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   Future<void> _finalizarCambioProgreso(double ratio) async {
     if (!_estaInicializado || _estaSaliendo) return;
     _arrastrandoScrubber = false;
-    final eraBusquedaFina = _controladorVistaPrevia.estado.value.enBusquedaFina;
     final duracionMs = _reproductor.state.duration.inMilliseconds;
     final objetivoMs = _controladorVistaPrevia.alFinalizarArrastre(
       ratioFallback: ratio,
       duracionMs: duracionMs,
     );
     _actualizarProgreso(posicionMs: objetivoMs);
-    // Salto instantáneo por keyframe en arrastre normal; exacto solo si el usuario
-    // activó intencionalmente el modo de Búsqueda Fina deslizando hacia arriba.
-    _despacharSeek(objetivoMs, exacto: eraBusquedaFina);
+    // Salto exacto al soltar la barra para aterrizar siempre en el segundo elegido.
+    _despacharSeek(objetivoMs, exacto: true);
     _programarGuardadoTrasSeek(objetivoMs);
     _reiniciarTemporizadorOcultarControles();
   }
@@ -1544,7 +1636,13 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   void _reiniciarTemporizadorOcultarControles() {
     _temporizadorOcultarControles?.cancel();
     if (_mostrarControles && !_pantallaBloqueada && !_estaSaliendo) {
-      _temporizadorOcultarControles = Timer(const Duration(seconds: 4), () {
+      final esperaOcultar = ServicioPreferencias
+              .estiloControlesReproductorNotifier
+              .value
+              .esMinimalista
+          ? const Duration(seconds: 3)
+          : const Duration(seconds: 4);
+      _temporizadorOcultarControles = Timer(esperaOcultar, () {
         if (mounted && !_estaSaliendo) {
           _mostrarControles = false;
           _sincronizarModoBarrasSistema();
@@ -1671,6 +1769,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   /// Activa temporalmente la velocidad rápida 2x (o 3x si ya está en 2x) al mantener pulsado estilo YouTube.
   void _alIniciarPulsacionLarga(LongPressStartDetails details) {
     if (_pantallaBloqueada || !_estaInicializado || _estaSaliendo) return;
+    _forzarDespachoSaltoPendiente();
+    _finalizarRafagaSalto();
     if (_reproductor.state.completed) return;
     if (_nivelZoomNotifier.value > 1.05) return;
     if (!_reproductor.state.playing) return;
@@ -2217,6 +2317,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   /// Alterna el bloqueo de pantalla y ancla o libera la orientación.
   Future<void> _alternarBloqueo() async {
     HapticFeedback.mediumImpact();
+    _forzarDespachoSaltoPendiente();
+    _finalizarRafagaSalto();
     _temporizadorOcultarControles?.cancel();
     _temporizadorOcultarOSD?.cancel();
     _temporizadorOcultarBotonDesbloqueo?.cancel();
@@ -3312,14 +3414,17 @@ class _PantallaReproductorState extends State<PantallaReproductor>
             _playlist.isNotEmpty &&
             esHaciaArriba &&
             (enZonaInferior || enFranjaCentralInferior)) {
+          _finalizarRafagaSalto();
           _modoGestoActivo = _ModoGestoTactil.abrirCarruselVideos;
           _tipoGestoActual = TipoGestoOSD.ninguno;
           _notificarCambioOSD();
         } else if (esHaciaAbajo && (enZonaSuperior || enFranjaCentral)) {
+          _finalizarRafagaSalto();
           _modoGestoActivo = _ModoGestoTactil.minimizarDeslizando;
           _tipoGestoActual = TipoGestoOSD.ninguno;
           _notificarCambioOSD();
         } else if (dy.abs() > dx.abs()) {
+          _finalizarRafagaSalto();
           final esLadoIzquierdo =
               _focalInicial.dx < (constraints.maxWidth / 2.0);
           if (esLadoIzquierdo) {
@@ -3331,12 +3436,14 @@ class _PantallaReproductorState extends State<PantallaReproductor>
           }
         } else {
           if (_estaInicializado) {
+            final posicionBaseMs =
+                _acumuladorSalto.obtenerPosicionOptimistaActiva() ??
+                _reproductor.state.position.inMilliseconds;
             _modoGestoActivo = _ModoGestoTactil.seek;
             _arrastrandoScrubber = true;
-            _acumuladorSalto.reiniciar();
+            _cancelarSaltoPendienteYReiniciar();
             _posicionInicialTouchX = details.localFocalPoint.dx;
-            _posicionInicialSeekMs =
-                _reproductor.state.position.inMilliseconds;
+            _posicionInicialSeekMs = posicionBaseMs;
             _diferenciaSeekSegundos = 0;
             _posicionSeekArrastreMs = _posicionInicialSeekMs;
             _tipoGestoActual = TipoGestoOSD.posicionTiempo;
@@ -3483,7 +3590,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     if (_modoGestoActivo == _ModoGestoTactil.seek) {
       _arrastrandoScrubber = false;
       _actualizarProgreso(posicionMs: _posicionSeekArrastreMs);
-      _despacharSeek(_posicionSeekArrastreMs, exacto: false);
+      _despacharSeek(_posicionSeekArrastreMs, exacto: true);
       _programarGuardadoTrasSeek(_posicionSeekArrastreMs);
       _reiniciarTemporizadorOcultarControles();
     }
@@ -3554,16 +3661,41 @@ class _PantallaReproductorState extends State<PantallaReproductor>
 
     // Si el video tiene zoom activo (> 1.05x), el doble toque restablece el zoom a 1.0x suavemente
     if (_nivelZoomNotifier.value > 1.05) {
+      _finalizarRafagaSalto();
       _restablecerZoom(animado: true);
       return;
     }
 
     final puntoX = details.localPosition.dx;
-    if (puntoX > (constraints.maxWidth / 2)) {
-      _saltarAdelante();
-    } else {
-      _saltarAtras();
+    final deltaSegundos = puntoX > (constraints.maxWidth / 2) ? 10 : -10;
+    _ejecutarSaltoRelativo(deltaSegundos, activarRafagaPantalla: true);
+  }
+
+  /// Gestiona un toque simple en el lienzo:
+  /// - Si hay una ráfaga de salto rápida activa (tras el doble toque inicial),
+  ///   cada toque consecutivo suma/resta 10 s inmediatamente sin alternar el HUD.
+  /// - En estado normal, alterna la visibilidad de los controles (o botón de desbloqueo).
+  void _alSoltarToquePantalla(TapUpDetails details, BoxConstraints constraints) {
+    if (_estaSaliendo) return;
+
+    if (!_pantallaBloqueada &&
+        _enRafagaSaltoNotifier.value &&
+        _acumuladorSalto.estaActivo()) {
+      if (_nivelZoomNotifier.value > 1.05) {
+        _finalizarRafagaSalto();
+        _restablecerZoom(animado: true);
+        return;
+      }
+      final puntoX = details.localPosition.dx;
+      final deltaSegundos = puntoX > (constraints.maxWidth / 2) ? 10 : -10;
+      _ejecutarSaltoRelativo(deltaSegundos, activarRafagaPantalla: true);
+      return;
     }
+
+    if (_enRafagaSaltoNotifier.value) {
+      _finalizarRafagaSalto();
+    }
+    _alTocarPantalla();
   }
 
   @override
@@ -3586,6 +3718,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _temporizadorApagadoTimer?.cancel();
     _temporizadorAutoplay?.cancel();
     _temporizadorReintentoPistas?.cancel();
+    _temporizadorDespachoSalto?.cancel();
+    _temporizadorFinRafagaSalto?.cancel();
     _temporizadorGuardarSeek?.cancel();
     if (_temporizadorGuardarVelocidad?.isActive ?? false) {
       _temporizadorGuardarVelocidad?.cancel();
@@ -3606,6 +3740,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _alFinalizarPulsacionLarga();
     _velocidadRapida2xActiva.dispose();
     _velocidadRapidaDestino.dispose();
+    _enRafagaSaltoNotifier.dispose();
     _mostrarControlesNotifier.dispose();
     _estadoProgreso.dispose();
     _estadoReproduccion.dispose();
@@ -3773,20 +3908,37 @@ class _PantallaReproductorState extends State<PantallaReproductor>
             });
           }
 
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _alTocarPantalla,
-            onDoubleTap: () {},
-            onDoubleTapDown: (details) =>
-                _alHacerDobleToque(details, constraints),
-            onScaleStart: (details) =>
-                _alIniciarEscala(details, constraints),
-            onScaleUpdate: (details) =>
-                _alActualizarEscala(details, constraints),
-            onScaleEnd: _alFinalizarEscala,
-            onLongPressStart: _alIniciarPulsacionLarga,
-            onLongPressEnd: (_) => _alFinalizarPulsacionLarga(),
-            onLongPressCancel: _alFinalizarPulsacionLarga,
+          return ValueListenableBuilder<bool>(
+            valueListenable: _enRafagaSaltoNotifier,
+            builder: (context, enRafagaSalto, child) {
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: (details) =>
+                    _alSoltarToquePantalla(details, constraints),
+                onDoubleTapDown: enRafagaSalto
+                    ? null
+                    : (details) => _ultimoDetalleDobleToque = details,
+                onDoubleTap: enRafagaSalto
+                    ? null
+                    : () {
+                        final detalle = _ultimoDetalleDobleToque;
+                        _ultimoDetalleDobleToque = null;
+                        if (detalle != null) {
+                          _alHacerDobleToque(detalle, constraints);
+                        }
+                      },
+                onDoubleTapCancel: () => _ultimoDetalleDobleToque = null,
+                onScaleStart: (details) =>
+                    _alIniciarEscala(details, constraints),
+                onScaleUpdate: (details) =>
+                    _alActualizarEscala(details, constraints),
+                onScaleEnd: _alFinalizarEscala,
+                onLongPressStart: _alIniciarPulsacionLarga,
+                onLongPressEnd: (_) => _alFinalizarPulsacionLarga(),
+                onLongPressCancel: _alFinalizarPulsacionLarga,
+                child: child,
+              );
+            },
             child: ValueListenableBuilder<double>(
               valueListenable: _offsetDeslizamientoMinimizar,
               builder: (context, offsetY, child) {
@@ -4063,9 +4215,9 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                   ),
               ],
             ),
-          ),
-        );
-      },
+            ),
+          );
+        },
     ),
   );
   }

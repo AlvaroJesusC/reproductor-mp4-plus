@@ -4,6 +4,7 @@ import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../modelos/modelo_estilo_subtitulos.dart';
+import '../modelos/modelo_opciones_reproduccion.dart';
 import '../modelos/modelo_orden_videos.dart';
 import '../modelos/modelo_video.dart';
 
@@ -85,6 +86,8 @@ class ServicioPreferencias {
     mostrarTiempoRestanteNotifier.value = true;
     mostrarCapituloEnBarraNotifier.value = true;
     barraIndiceAlfabeticoNotifier.value = true;
+    estiloControlesReproductorNotifier.value =
+        EstiloControlesReproductor.estandar;
   }
 
   static Future<SharedPreferences> _obtenerInstancia() async {
@@ -870,6 +873,40 @@ class ServicioPreferencias {
     return activo;
   }
 
+  // ===================== ESTILO DE CONTROLES DEL REPRODUCTOR =====================
+  static const String _prefClaveEstiloControlesReproductor =
+      'estilo_controles_reproductor_v1';
+
+  /// Notificador reactivo del estilo de controles del reproductor
+  /// (`estandar` por defecto para que el modo minimalista sea 100% opcional).
+  static final ValueNotifier<EstiloControlesReproductor>
+  estiloControlesReproductorNotifier =
+      ValueNotifier<EstiloControlesReproductor>(
+        EstiloControlesReproductor.estandar,
+      );
+
+  /// Guarda el estilo de controles del reproductor y notifica en vivo al HUD.
+  static Future<void> guardarEstiloControlesReproductor(
+    EstiloControlesReproductor estilo,
+  ) async {
+    estiloControlesReproductorNotifier.value = estilo;
+    final prefs = await _obtenerInstancia();
+    await prefs.setString(_prefClaveEstiloControlesReproductor, estilo.clave);
+  }
+
+  /// Recupera el estilo de controles del reproductor (por defecto `estandar`).
+  static Future<EstiloControlesReproductor>
+  obtenerEstiloControlesReproductor() async {
+    final prefs = await _obtenerInstancia();
+    final estilo = EstiloControlesReproductor.desdeClave(
+      prefs.getString(_prefClaveEstiloControlesReproductor),
+    );
+    if (estiloControlesReproductorNotifier.value != estilo) {
+      estiloControlesReproductorNotifier.value = estilo;
+    }
+    return estilo;
+  }
+
   /// Hidrata en paralelo todas las preferencias reactivas de UI y reproducción.
   static Future<void> cargarPreferenciasAvanzadas() async {
     await Future.wait([
@@ -885,6 +922,7 @@ class ServicioPreferencias {
       obtenerMostrarTiempoRestante(),
       obtenerMostrarCapituloEnBarra(),
       obtenerBarraIndiceAlfabetico(),
+      obtenerEstiloControlesReproductor(),
     ]);
   }
 }

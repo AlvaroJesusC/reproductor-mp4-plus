@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../constantes/colores_app.dart';
+import '../../modelos/modelo_opciones_reproduccion.dart';
 import '../../servicios/servicio_preferencias.dart';
 import 'panel_acoplado_reproductor.dart';
 
@@ -31,6 +32,20 @@ class PanelLateralOpciones extends StatelessWidget {
   final int cantidadCapitulos;
   final VoidCallback? alMostrarModalCapitulos;
   final VoidCallback? alSiguienteCapitulo;
+  final bool esFavorito;
+  final int cantidadVideosPlaylist;
+  final bool hayAnterior;
+  final bool haySiguiente;
+  final VoidCallback? alMostrarModalPistas;
+  final VoidCallback? alMostrarPlaylist;
+  final VoidCallback? alAlternarBloqueo;
+  final VoidCallback? alMostrarModalAspecto;
+  final VoidCallback? alAlternarFavorito;
+  final VoidCallback? alCapturarPantalla;
+  final VoidCallback? alMostrarTemporizadorApagado;
+  final VoidCallback? alMinimizar;
+  final VoidCallback? alVideoAnterior;
+  final VoidCallback? alSiguienteVideo;
 
   const PanelLateralOpciones({
     super.key,
@@ -53,6 +68,20 @@ class PanelLateralOpciones extends StatelessWidget {
     this.cantidadCapitulos = 0,
     this.alMostrarModalCapitulos,
     this.alSiguienteCapitulo,
+    this.esFavorito = false,
+    this.cantidadVideosPlaylist = 1,
+    this.hayAnterior = false,
+    this.haySiguiente = false,
+    this.alMostrarModalPistas,
+    this.alMostrarPlaylist,
+    this.alAlternarBloqueo,
+    this.alMostrarModalAspecto,
+    this.alAlternarFavorito,
+    this.alCapturarPantalla,
+    this.alMostrarTemporizadorApagado,
+    this.alMinimizar,
+    this.alVideoAnterior,
+    this.alSiguienteVideo,
   });
 
   /// Despliega el panel acoplado al borde derecho (horizontal) o inferior (vertical).
@@ -77,6 +106,20 @@ class PanelLateralOpciones extends StatelessWidget {
     int cantidadCapitulos = 0,
     VoidCallback? alMostrarModalCapitulos,
     VoidCallback? alSiguienteCapitulo,
+    bool esFavorito = false,
+    int cantidadVideosPlaylist = 1,
+    bool hayAnterior = false,
+    bool haySiguiente = false,
+    VoidCallback? alMostrarModalPistas,
+    VoidCallback? alMostrarPlaylist,
+    VoidCallback? alAlternarBloqueo,
+    VoidCallback? alMostrarModalAspecto,
+    VoidCallback? alAlternarFavorito,
+    VoidCallback? alCapturarPantalla,
+    VoidCallback? alMostrarTemporizadorApagado,
+    VoidCallback? alMinimizar,
+    VoidCallback? alVideoAnterior,
+    VoidCallback? alSiguienteVideo,
   }) {
     return PanelAcopladoReproductor.mostrar<void>(
       context,
@@ -103,6 +146,20 @@ class PanelLateralOpciones extends StatelessWidget {
         cantidadCapitulos: cantidadCapitulos,
         alMostrarModalCapitulos: alMostrarModalCapitulos,
         alSiguienteCapitulo: alSiguienteCapitulo,
+        esFavorito: esFavorito,
+        cantidadVideosPlaylist: cantidadVideosPlaylist,
+        hayAnterior: hayAnterior,
+        haySiguiente: haySiguiente,
+        alMostrarModalPistas: alMostrarModalPistas,
+        alMostrarPlaylist: alMostrarPlaylist,
+        alAlternarBloqueo: alAlternarBloqueo,
+        alMostrarModalAspecto: alMostrarModalAspecto,
+        alAlternarFavorito: alAlternarFavorito,
+        alCapturarPantalla: alCapturarPantalla,
+        alMostrarTemporizadorApagado: alMostrarTemporizadorApagado,
+        alMinimizar: alMinimizar,
+        alVideoAnterior: alVideoAnterior,
+        alSiguienteVideo: alSiguienteVideo,
       ),
     );
   }
@@ -152,170 +209,264 @@ class PanelLateralOpciones extends StatelessWidget {
         alCambiarBoostRapido != null ||
         alCambiarModoNoche != null;
 
-    return ValueListenableBuilder<bool>(
-      valueListenable: ServicioPreferencias.controlesEnLineaPanelNotifier,
-      builder: (context, enLineaActivo, _) {
-        final usarEnLinea = enLineaActivo && puedeMostrarEnLinea;
+    return ValueListenableBuilder<EstiloControlesReproductor>(
+      valueListenable:
+          ServicioPreferencias.estiloControlesReproductorNotifier,
+      builder: (context, estiloHud, _) {
+        final esMinimalista = estiloHud.esMinimalista;
+        final tieneAccionesRapidasMinimalistas =
+            esMinimalista &&
+            (alAlternarFavorito != null ||
+                alCapturarPantalla != null ||
+                alMostrarTemporizadorApagado != null ||
+                alMinimizar != null ||
+                (!estiloHud.usaRielLateral && alAlternarBloqueo != null));
+        final tieneNavegacionPlaylistMinimalista =
+            esMinimalista &&
+            cantidadVideosPlaylist > 1 &&
+            (alVideoAnterior != null || alSiguienteVideo != null);
 
-        return ListView(
-          shrinkWrap: shrinkWrap,
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
-          children: [
-            if (usarEnLinea) ...[
-              _SeccionControlesRapidosEnLinea(
-                velocidadInicial: velocidadActual,
-                boostInicial: boostAudioActual,
-                modoNocheInicial: modoNocheActivo,
-                alCambiarVelocidad: alCambiarVelocidadRapida,
-                alCambiarBoost: alCambiarBoostRapido,
-                alCambiarModoNoche: alCambiarModoNoche,
-                alAbrirVelocidadCompleta: () {
-                  unawaited(HapticFeedback.selectionClick());
-                  Navigator.of(context).pop();
-                  alMostrarModalVelocidad();
-                },
-                alAbrirAmplificadorCompleto: alMostrarAmplificadorAudio != null
-                    ? () {
+        return ValueListenableBuilder<bool>(
+          valueListenable: ServicioPreferencias.controlesEnLineaPanelNotifier,
+          builder: (context, enLineaActivo, _) {
+            final usarEnLinea = enLineaActivo && puedeMostrarEnLinea;
+
+            return ListView(
+              shrinkWrap: shrinkWrap,
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              children: [
+                if (tieneAccionesRapidasMinimalistas) ...[
+                  _BarraAccionesRapidasMinimalistas(
+                    esFavorito: esFavorito,
+                    mostrarBloqueo: !estiloHud.usaRielLateral,
+                    alAlternarBloqueo: alAlternarBloqueo,
+                    alAlternarFavorito: alAlternarFavorito,
+                    alCapturarPantalla: alCapturarPantalla,
+                    alMostrarTemporizadorApagado: alMostrarTemporizadorApagado,
+                    alMinimizar: alMinimizar,
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                if (tieneNavegacionPlaylistMinimalista) ...[
+                  _FilaNavegacionVideosMinimalista(
+                    hayAnterior: hayAnterior,
+                    haySiguiente: haySiguiente,
+                    alVideoAnterior: alVideoAnterior,
+                    alSiguienteVideo: alSiguienteVideo,
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                if (usarEnLinea) ...[
+                  _SeccionControlesRapidosEnLinea(
+                    velocidadInicial: velocidadActual,
+                    boostInicial: boostAudioActual,
+                    modoNocheInicial: modoNocheActivo,
+                    alCambiarVelocidad: alCambiarVelocidadRapida,
+                    alCambiarBoost: alCambiarBoostRapido,
+                    alCambiarModoNoche: alCambiarModoNoche,
+                    alAbrirVelocidadCompleta: () {
+                      unawaited(HapticFeedback.selectionClick());
+                      Navigator.of(context).pop();
+                      alMostrarModalVelocidad();
+                    },
+                    alAbrirAmplificadorCompleto:
+                        alMostrarAmplificadorAudio != null
+                            ? () {
+                                unawaited(HapticFeedback.selectionClick());
+                                Navigator.of(context).pop();
+                                alMostrarAmplificadorAudio?.call();
+                              }
+                            : null,
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                if (esMinimalista &&
+                    !estiloHud.usaRielLateral &&
+                    alMostrarModalPistas != null)
+                  _ElementoOpcionPanel(
+                    icono: Icons.subtitles_outlined,
+                    colorIcono: Colors.white,
+                    titulo: 'Subtítulos y Audio',
+                    alPresionar: () {
+                      unawaited(HapticFeedback.selectionClick());
+                      Navigator.of(context).pop();
+                      alMostrarModalPistas?.call();
+                    },
+                  ),
+                if (esMinimalista && alMostrarPlaylist != null)
+                  _ElementoOpcionPanel(
+                    icono: Icons.playlist_play_rounded,
+                    colorIcono: Colors.white,
+                    titulo: 'Lista de videos / Episodios',
+                    subtitulo: cantidadVideosPlaylist > 1
+                        ? '$cantidadVideosPlaylist'
+                        : null,
+                    alPresionar: () {
+                      unawaited(HapticFeedback.selectionClick());
+                      Navigator.of(context).pop();
+                      alMostrarPlaylist?.call();
+                    },
+                  ),
+                if (esMinimalista && alMostrarModalAspecto != null)
+                  _ElementoOpcionPanel(
+                    icono: Icons.aspect_ratio_rounded,
+                    colorIcono: Colors.white,
+                    titulo: 'Ajuste de pantalla',
+                    alPresionar: () {
+                      unawaited(HapticFeedback.selectionClick());
+                      Navigator.of(context).pop();
+                      alMostrarModalAspecto?.call();
+                    },
+                  ),
+                if (zoomActivo && alRestablecerZoom != null)
+                  _ElementoOpcionPanel(
+                    icono: Icons.zoom_out_map_rounded,
+                    colorIcono: ColoresApp.acentoPrimario,
+                    titulo: 'Restablecer Zoom (100%)',
+                    alPresionar: () {
+                      unawaited(HapticFeedback.selectionClick());
+                      Navigator.of(context).pop();
+                      alRestablecerZoom?.call();
+                    },
+                  ),
+                if (!usarEnLinea) ...[
+                  _ElementoOpcionPanel(
+                    icono: Icons.speed_rounded,
+                    colorIcono: Colors.white,
+                    titulo: 'Velocidad',
+                    subtitulo: '${velocidadActual}x',
+                    alPresionar: () {
+                      unawaited(HapticFeedback.selectionClick());
+                      Navigator.of(context).pop();
+                      alMostrarModalVelocidad();
+                    },
+                  ),
+                  if (alMostrarAmplificadorAudio != null)
+                    _ElementoOpcionPanel(
+                      icono: Icons.graphic_eq_rounded,
+                      colorIcono: boostAudioActual > 1.005 || modoNocheActivo
+                          ? ColoresApp.acentoBoost
+                          : Colors.white,
+                      titulo: 'Amplificador / Audio',
+                      subtitulo: modoNocheActivo
+                          ? 'Noche'
+                          : '${(boostAudioActual * 100).round().clamp(100, 200)}%',
+                      colorSubtitulo: modoNocheActivo
+                          ? ColoresApp.acentoAzul
+                          : (boostAudioActual > 1.005
+                                ? ColoresApp.acentoBoost
+                                : null),
+                      alPresionar: () {
                         unawaited(HapticFeedback.selectionClick());
                         Navigator.of(context).pop();
                         alMostrarAmplificadorAudio?.call();
-                      }
-                    : null,
-              ),
-              const SizedBox(height: 6),
-            ],
-            if (zoomActivo && alRestablecerZoom != null)
-              _ElementoOpcionPanel(
-                icono: Icons.zoom_out_map_rounded,
-                colorIcono: ColoresApp.acentoPrimario,
-                titulo: 'Restablecer Zoom (100%)',
-                alPresionar: () {
-                  unawaited(HapticFeedback.selectionClick());
-                  Navigator.of(context).pop();
-                  alRestablecerZoom?.call();
-                },
-              ),
-            if (!usarEnLinea) ...[
-              _ElementoOpcionPanel(
-                icono: Icons.speed_rounded,
-                colorIcono: Colors.white,
-                titulo: 'Velocidad',
-                subtitulo: '${velocidadActual}x',
-                alPresionar: () {
-                  unawaited(HapticFeedback.selectionClick());
-                  Navigator.of(context).pop();
-                  alMostrarModalVelocidad();
-                },
-              ),
-              if (alMostrarAmplificadorAudio != null)
+                      },
+                    ),
+                ],
+                if (alMostrarModalCapitulos != null)
+                  _ElementoOpcionPanel(
+                    icono: Icons.bookmarks_rounded,
+                    colorIcono: cantidadCapitulos > 0
+                        ? ColoresApp.acentoPrimario
+                        : Colors.white60,
+                    titulo: 'Capítulos / Episodios',
+                    subtitulo: cantidadCapitulos > 0 ? '$cantidadCapitulos' : '0',
+                    alPresionar: () {
+                      unawaited(HapticFeedback.selectionClick());
+                      Navigator.of(context).pop();
+                      alMostrarModalCapitulos?.call();
+                    },
+                  ),
+                if (cantidadCapitulos > 0 && alSiguienteCapitulo != null)
+                  _ElementoOpcionPanel(
+                    icono: Icons.skip_next_rounded,
+                    colorIcono: ColoresApp.acentoAmbar,
+                    titulo: 'Siguiente capítulo',
+                    alPresionar: () {
+                      unawaited(HapticFeedback.selectionClick());
+                      Navigator.of(context).pop();
+                      alSiguienteCapitulo?.call();
+                    },
+                  ),
+                if (alMostrarSincronizacion != null)
+                  _ElementoOpcionPanel(
+                    icono: Icons.sync_rounded,
+                    colorIcono: ColoresApp.acentoAmbar,
+                    titulo: 'Sincronizar Audio / Subs',
+                    alPresionar: () {
+                      unawaited(HapticFeedback.selectionClick());
+                      Navigator.of(context).pop();
+                      alMostrarSincronizacion?.call();
+                    },
+                  ),
+                if (alMostrarInfoVideo != null)
+                  _ElementoOpcionPanel(
+                    icono: Icons.info_outline_rounded,
+                    colorIcono: Colors.white70,
+                    titulo: 'Información del Video',
+                    alPresionar: () {
+                      unawaited(HapticFeedback.selectionClick());
+                      Navigator.of(context).pop();
+                      alMostrarInfoVideo?.call();
+                    },
+                  ),
                 _ElementoOpcionPanel(
-                  icono: Icons.graphic_eq_rounded,
-                  colorIcono: boostAudioActual > 1.005 || modoNocheActivo
-                      ? ColoresApp.acentoBoost
-                      : Colors.white,
-                  titulo: 'Amplificador / Audio',
-                  subtitulo: modoNocheActivo
-                      ? 'Noche'
-                      : '${(boostAudioActual * 100).round().clamp(100, 200)}%',
-                  colorSubtitulo: modoNocheActivo
-                      ? ColoresApp.acentoAzul
-                      : (boostAudioActual > 1.005
-                            ? ColoresApp.acentoBoost
-                            : null),
+                  icono: esPantallaCompletaHorizontal
+                      ? Icons.screen_lock_portrait_rounded
+                      : Icons.screen_lock_landscape_rounded,
+                  colorIcono: Colors.white,
+                  titulo: esPantallaCompletaHorizontal
+                      ? 'Fijar en vertical'
+                      : 'Fijar en horizontal',
                   alPresionar: () {
                     unawaited(HapticFeedback.selectionClick());
                     Navigator.of(context).pop();
-                    alMostrarAmplificadorAudio?.call();
+                    alAlternarOrientacion();
                   },
                 ),
-            ],
-            if (alMostrarModalCapitulos != null)
-              _ElementoOpcionPanel(
-                icono: Icons.bookmarks_rounded,
-                colorIcono: cantidadCapitulos > 0
-                    ? ColoresApp.acentoPrimario
-                    : Colors.white60,
-                titulo: 'Capítulos / Episodios',
-                subtitulo: cantidadCapitulos > 0 ? '$cantidadCapitulos' : '0',
-                alPresionar: () {
-                  unawaited(HapticFeedback.selectionClick());
-                  Navigator.of(context).pop();
-                  alMostrarModalCapitulos?.call();
-                },
-              ),
-            if (cantidadCapitulos > 0 && alSiguienteCapitulo != null)
-              _ElementoOpcionPanel(
-                icono: Icons.skip_next_rounded,
-                colorIcono: ColoresApp.acentoAmbar,
-                titulo: 'Siguiente capítulo',
-                alPresionar: () {
-                  unawaited(HapticFeedback.selectionClick());
-                  Navigator.of(context).pop();
-                  alSiguienteCapitulo?.call();
-                },
-              ),
-            if (alMostrarSincronizacion != null)
-              _ElementoOpcionPanel(
-                icono: Icons.sync_rounded,
-                colorIcono: ColoresApp.acentoAmbar,
-                titulo: 'Sincronizar Audio / Subs',
-                alPresionar: () {
-                  unawaited(HapticFeedback.selectionClick());
-                  Navigator.of(context).pop();
-                  alMostrarSincronizacion?.call();
-                },
-              ),
-            if (alMostrarInfoVideo != null)
-              _ElementoOpcionPanel(
-                icono: Icons.info_outline_rounded,
-                colorIcono: Colors.white70,
-                titulo: 'Información del Video',
-                alPresionar: () {
-                  unawaited(HapticFeedback.selectionClick());
-                  Navigator.of(context).pop();
-                  alMostrarInfoVideo?.call();
-                },
-              ),
-            _ElementoOpcionPanel(
-              icono: esPantallaCompletaHorizontal
-                  ? Icons.screen_lock_portrait_rounded
-                  : Icons.screen_lock_landscape_rounded,
-              colorIcono: Colors.white,
-              titulo: esPantallaCompletaHorizontal
-                  ? 'Fijar en vertical'
-                  : 'Fijar en horizontal',
-              alPresionar: () {
-                unawaited(HapticFeedback.selectionClick());
-                Navigator.of(context).pop();
-                alAlternarOrientacion();
-              },
-            ),
-            if (alLiberarOrientacion != null)
-              _ElementoOpcionPanel(
-                icono: Icons.screen_rotation_rounded,
-                colorIcono: Colors.white,
-                titulo: 'Auto-rotación libre',
-                alPresionar: () {
-                  unawaited(HapticFeedback.selectionClick());
-                  Navigator.of(context).pop();
-                  alLiberarOrientacion?.call();
-                },
-              ),
-            if (alActivarPipNativo != null)
-              _ElementoOpcionPanel(
-                icono: Icons.picture_in_picture_alt_rounded,
-                colorIcono: ColoresApp.acentoAzul,
-                titulo: 'Ventana flotante (PiP Android)',
-                alPresionar: () {
-                  unawaited(HapticFeedback.selectionClick());
-                  Navigator.of(context).pop();
-                  alActivarPipNativo?.call();
-                },
-              ),
-          ],
+                if (alLiberarOrientacion != null)
+                  _ElementoOpcionPanel(
+                    icono: Icons.screen_rotation_rounded,
+                    colorIcono: Colors.white,
+                    titulo: 'Auto-rotación libre',
+                    alPresionar: () {
+                      unawaited(HapticFeedback.selectionClick());
+                      Navigator.of(context).pop();
+                      alLiberarOrientacion?.call();
+                    },
+                  ),
+                if (alActivarPipNativo != null)
+                  _ElementoOpcionPanel(
+                    icono: Icons.picture_in_picture_alt_rounded,
+                    colorIcono: ColoresApp.acentoAzul,
+                    titulo: 'Ventana flotante (PiP Android)',
+                    alPresionar: () {
+                      unawaited(HapticFeedback.selectionClick());
+                      Navigator.of(context).pop();
+                      alActivarPipNativo?.call();
+                    },
+                  ),
+                if (esMinimalista)
+                  _ElementoOpcionPanel(
+                    icono: Icons.view_compact_alt_rounded,
+                    colorIcono: ColoresApp.acentoPrimario,
+                    titulo: 'Estilo de controles',
+                    subtitulo: estiloHud.etiqueta,
+                    alPresionar: () {
+                      unawaited(HapticFeedback.selectionClick());
+                      unawaited(
+                        ServicioPreferencias.guardarEstiloControlesReproductor(
+                          estiloHud.siguiente,
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            );
+          },
         );
       },
     );
@@ -696,6 +847,328 @@ class _ElementoOpcionPanel extends StatelessWidget {
                       ),
                     ),
                 ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Barra compacta de acciones rápidas reubicadas en el panel lateral cuando
+/// el HUD minimalista está activo (bloqueo, favorito, captura, temporizador y minimizar).
+class _BarraAccionesRapidasMinimalistas extends StatefulWidget {
+  final bool esFavorito;
+  final bool mostrarBloqueo;
+  final VoidCallback? alAlternarBloqueo;
+  final VoidCallback? alAlternarFavorito;
+  final VoidCallback? alCapturarPantalla;
+  final VoidCallback? alMostrarTemporizadorApagado;
+  final VoidCallback? alMinimizar;
+
+  const _BarraAccionesRapidasMinimalistas({
+    required this.esFavorito,
+    required this.mostrarBloqueo,
+    this.alAlternarBloqueo,
+    this.alAlternarFavorito,
+    this.alCapturarPantalla,
+    this.alMostrarTemporizadorApagado,
+    this.alMinimizar,
+  });
+
+  @override
+  State<_BarraAccionesRapidasMinimalistas> createState() =>
+      _BarraAccionesRapidasMinimalistasState();
+}
+
+class _BarraAccionesRapidasMinimalistasState
+    extends State<_BarraAccionesRapidasMinimalistas> {
+  late bool _esFavorito;
+
+  @override
+  void initState() {
+    super.initState();
+    _esFavorito = widget.esFavorito;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final acciones = <Widget>[
+      if (widget.mostrarBloqueo && widget.alAlternarBloqueo != null)
+        _BotonAccionRapidaPanel(
+          icono: Icons.lock_outline_rounded,
+          etiqueta: 'Bloquear',
+          colorIcono: Colors.white,
+          alPresionar: () {
+            unawaited(HapticFeedback.selectionClick());
+            Navigator.of(context).pop();
+            widget.alAlternarBloqueo?.call();
+          },
+        ),
+      if (widget.alAlternarFavorito != null)
+        _BotonAccionRapidaPanel(
+          icono: _esFavorito ? Icons.star_rounded : Icons.star_outline_rounded,
+          etiqueta: 'Favorito',
+          colorIcono: _esFavorito ? const Color(0xFFFFD700) : Colors.white70,
+          activo: _esFavorito,
+          colorActivo: const Color(0xFFFFD700),
+          alPresionar: () {
+            unawaited(HapticFeedback.selectionClick());
+            setState(() => _esFavorito = !_esFavorito);
+            widget.alAlternarFavorito?.call();
+          },
+        ),
+      if (widget.alCapturarPantalla != null)
+        _BotonAccionRapidaPanel(
+          icono: Icons.camera_alt_outlined,
+          etiqueta: 'Captura',
+          colorIcono: Colors.white70,
+          alPresionar: () {
+            unawaited(HapticFeedback.selectionClick());
+            Navigator.of(context).pop();
+            widget.alCapturarPantalla?.call();
+          },
+        ),
+      if (widget.alMostrarTemporizadorApagado != null)
+        _BotonAccionRapidaPanel(
+          icono: Icons.bedtime_outlined,
+          etiqueta: 'Timer',
+          colorIcono: Colors.white70,
+          alPresionar: () {
+            unawaited(HapticFeedback.selectionClick());
+            Navigator.of(context).pop();
+            widget.alMostrarTemporizadorApagado?.call();
+          },
+        ),
+      if (widget.alMinimizar != null)
+        _BotonAccionRapidaPanel(
+          icono: Icons.keyboard_arrow_down_rounded,
+          etiqueta: 'Mini',
+          colorIcono: Colors.white70,
+          alPresionar: () {
+            unawaited(HapticFeedback.selectionClick());
+            Navigator.of(context).pop();
+            widget.alMinimizar?.call();
+          },
+        ),
+    ];
+
+    if (acciones.isEmpty) return const SizedBox.shrink();
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.28),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.10),
+          width: 0.85,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        child: Row(
+          children: [
+            for (var i = 0; i < acciones.length; i++) ...[
+              if (i > 0) const SizedBox(width: 4),
+              Expanded(child: acciones[i]),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BotonAccionRapidaPanel extends StatelessWidget {
+  final IconData icono;
+  final String etiqueta;
+  final Color colorIcono;
+  final bool activo;
+  final Color? colorActivo;
+  final VoidCallback alPresionar;
+
+  const _BotonAccionRapidaPanel({
+    required this.icono,
+    required this.etiqueta,
+    required this.colorIcono,
+    this.activo = false,
+    this.colorActivo,
+    required this.alPresionar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final acento = colorActivo ?? ColoresApp.acentoPrimario;
+    return Semantics(
+      button: true,
+      selected: activo,
+      label: etiqueta,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: alPresionar,
+          borderRadius: BorderRadius.circular(9),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: activo
+                  ? acento.withValues(alpha: 0.16)
+                  : Colors.white.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: activo
+                    ? acento.withValues(alpha: 0.55)
+                    : Colors.white.withValues(alpha: 0.08),
+                width: 0.8,
+              ),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 46),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icono, color: colorIcono, size: 18),
+                    const SizedBox(height: 3),
+                    Text(
+                      etiqueta,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.clip,
+                      style: TextStyle(
+                        color: activo ? acento : Colors.white70,
+                        fontSize: 9.5,
+                        fontWeight: activo ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Accesos rápidos a video anterior / siguiente dentro del panel lateral
+/// cuando los controles centrales de salto de video están ocultos en modo minimalista.
+class _FilaNavegacionVideosMinimalista extends StatelessWidget {
+  final bool hayAnterior;
+  final bool haySiguiente;
+  final VoidCallback? alVideoAnterior;
+  final VoidCallback? alSiguienteVideo;
+
+  const _FilaNavegacionVideosMinimalista({
+    required this.hayAnterior,
+    required this.haySiguiente,
+    this.alVideoAnterior,
+    this.alSiguienteVideo,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _BotonNavegacionPlaylistPanel(
+            icono: Icons.skip_previous_rounded,
+            etiqueta: 'Anterior',
+            habilitado: hayAnterior && alVideoAnterior != null,
+            alPresionar: () {
+              unawaited(HapticFeedback.selectionClick());
+              Navigator.of(context).pop();
+              alVideoAnterior?.call();
+            },
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _BotonNavegacionPlaylistPanel(
+            icono: Icons.skip_next_rounded,
+            etiqueta: 'Siguiente',
+            iconoAlFinal: true,
+            habilitado: haySiguiente && alSiguienteVideo != null,
+            alPresionar: () {
+              unawaited(HapticFeedback.selectionClick());
+              Navigator.of(context).pop();
+              alSiguienteVideo?.call();
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _BotonNavegacionPlaylistPanel extends StatelessWidget {
+  final IconData icono;
+  final String etiqueta;
+  final bool iconoAlFinal;
+  final bool habilitado;
+  final VoidCallback alPresionar;
+
+  const _BotonNavegacionPlaylistPanel({
+    required this.icono,
+    required this.etiqueta,
+    this.iconoAlFinal = false,
+    required this.habilitado,
+    required this.alPresionar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = habilitado ? Colors.white : Colors.white30;
+    return Semantics(
+      button: true,
+      enabled: habilitado,
+      label: etiqueta,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: habilitado ? alPresionar : null,
+          borderRadius: BorderRadius.circular(10),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.28),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: habilitado ? 0.12 : 0.05),
+                width: 0.8,
+              ),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 38),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (!iconoAlFinal) ...[
+                      Icon(icono, color: color, size: 18),
+                      const SizedBox(width: 4),
+                    ],
+                    Flexible(
+                      child: Text(
+                        etiqueta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (iconoAlFinal) ...[
+                      const SizedBox(width: 4),
+                      Icon(icono, color: color, size: 18),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),
