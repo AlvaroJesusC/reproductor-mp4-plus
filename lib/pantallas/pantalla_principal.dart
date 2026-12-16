@@ -104,12 +104,19 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
   }
 
   Future<void> _verificarPermisosYRecargar() async {
-    // 0. Restaurar el orden predeterminado y preferencias reactivas antes de pintar
-    final criterioOrden = await ServicioPreferencias.obtenerCriterioOrdenVideos();
+    // 0. Leer en paralelo el orden predeterminado, caché instantáneo (<50ms) y
+    // permisos de almacenamiento para evitar esperas secuenciales en el arranque.
     unawaited(ServicioPreferencias.cargarPreferenciasAvanzadas());
+    final inicio = await Future.wait<Object?>([
+      ServicioPreferencias.obtenerCriterioOrdenVideos(),
+      ServicioPreferencias.obtenerCacheBiblioteca(),
+      ServicioPermisos.tienePermisosAlmacenamiento(),
+    ]);
+    final criterioOrden = inicio[0] as CriterioOrdenVideos;
+    final videosEnCache = inicio[1] as List<ModeloVideo>;
+    final tienePermisoInicial = inicio[2] as bool;
 
-    // 1. Cargar caché instantáneo (< 50ms) para que la pantalla NUNCA se quede en blanco
-    final videosEnCache = await ServicioPreferencias.obtenerCacheBiblioteca();
+    // 1. Pintar caché instantáneo (< 50ms) para que la pantalla NUNCA se quede en blanco
     if (videosEnCache.isNotEmpty && mounted) {
       OrdenadorVideos.ordenarVideos(videosEnCache, criterioOrden);
       final carpetasEnCache =
@@ -121,6 +128,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
           await ServicioAlmacenamientoVideo.obtenerVideosContinuarViendo(
             videosEnCache,
           );
+      if (!mounted) return;
       setState(() {
         _todosLosVideos = videosEnCache;
         _carpetasVideos = carpetasEnCache;
@@ -133,10 +141,9 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
       });
     }
 
-    final tienePermiso = await ServicioPermisos.tienePermisosAlmacenamiento();
     if (!mounted) return;
 
-    if (tienePermiso) {
+    if (tienePermisoInicial) {
       _tienePermiso = true;
       await _cargarVideos();
     } else {

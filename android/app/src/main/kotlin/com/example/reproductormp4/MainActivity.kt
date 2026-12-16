@@ -10,10 +10,12 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.util.Rational
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -87,6 +89,49 @@ class MainActivity : FlutterActivity() {
                         result.success(0L)
                     }
                 }
+                "obtenerDuraciones" -> {
+                    val rutas = call.argument<List<String>>("rutas")
+                    if (rutas.isNullOrEmpty() || ejecutorMetadatos.isShutdown) {
+                        result.success(emptyMap<String, Long>())
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        ejecutorMetadatos.execute {
+                            val mapa = HashMap<String, Long>(rutas.size)
+                            for (ruta in rutas) {
+                                val dur = extraerDuracionMs(ruta)
+                                if (dur > 0L) {
+                                    mapa[ruta] = dur
+                                }
+                            }
+                            manejadorPrincipal.post {
+                                try {
+                                    result.success(mapa)
+                                } catch (_: Exception) {}
+                            }
+                        }
+                    } catch (_: Exception) {
+                        result.success(emptyMap<String, Long>())
+                    }
+                }
+                "listarVideosMediaStore" -> {
+                    if (ejecutorMetadatos.isShutdown) {
+                        result.success(emptyList<Map<String, Any>>())
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        ejecutorMetadatos.execute {
+                            val videos = consultarVideosMediaStore()
+                            manejadorPrincipal.post {
+                                try {
+                                    result.success(videos)
+                                } catch (_: Exception) {}
+                            }
+                        }
+                    } catch (_: Exception) {
+                        result.success(emptyList<Map<String, Any>>())
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -124,6 +169,62 @@ class MainActivity : FlutterActivity() {
         } catch (_: Exception) {
             mapOf("porcentaje" to -1, "cargando" to false)
         }
+    }
+
+    private fun consultarVideosMediaStore(): List<Map<String, Any>> {
+        val resultado = ArrayList<Map<String, Any>>()
+        val proyeccion = arrayOf(
+            MediaStore.Video.Media.DATA,
+            MediaStore.Video.Media.SIZE,
+            MediaStore.Video.Media.DATE_MODIFIED,
+            MediaStore.Video.Media.DURATION
+        )
+        try {
+            contentResolver.query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                proyeccion,
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                val idxRuta = cursor.getColumnIndex(MediaStore.Video.Media.DATA)
+                val idxTamano = cursor.getColumnIndex(MediaStore.Video.Media.SIZE)
+                val idxFecha = cursor.getColumnIndex(MediaStore.Video.Media.DATE_MODIFIED)
+                val idxDuracion = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
+                if (idxRuta < 0) return resultado
+
+                while (cursor.moveToNext()) {
+                    val ruta = cursor.getString(idxRuta) ?: continue
+                    if (ruta.isEmpty()) continue
+                    val rutaLower = ruta.lowercase()
+                    if (rutaLower.contains("/android/data/") ||
+                        rutaLower.contains("/android/obb/") ||
+                        ruta.contains("/.")
+                    ) {
+                        continue
+                    }
+                    val archivo = File(ruta)
+                    if (!archivo.exists() || !archivo.isFile) continue
+
+                    val tamano = if (idxTamano >= 0) cursor.getLong(idxTamano).coerceAtLeast(0L) else archivo.length()
+                    val fechaSeg = if (idxFecha >= 0) cursor.getLong(idxFecha).coerceAtLeast(0L) else 0L
+                    val fechaMs = if (fechaSeg > 0L) fechaSeg * 1000L else archivo.lastModified()
+                    val duracionMs = if (idxDuracion >= 0) cursor.getLong(idxDuracion).coerceAtLeast(0L) else 0L
+
+                    resultado.add(
+                        mapOf(
+                            "ruta" to ruta,
+                            "tamanoBytes" to tamano,
+                            "fechaModMs" to fechaMs,
+                            "duracionMs" to duracionMs
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        return resultado
     }
 
     private fun extraerDuracionMs(ruta: String): Long {

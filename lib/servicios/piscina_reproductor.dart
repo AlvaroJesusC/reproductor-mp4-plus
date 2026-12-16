@@ -32,7 +32,8 @@ class PiscinaReproductor {
   InstanciaMotorVideo? _enReposo;
   Future<InstanciaMotorVideo>? _creacionEnCurso;
 
-  /// Configura las propiedades de alto rendimiento y fast-seeking en `libmpv`.
+  /// Configura las propiedades de alto rendimiento y fast-seeking en `libmpv`
+  /// en paralelo para minimizar latencia de arranque y saltos locales.
   static Future<void> configurarMotorOptimo(Player reproductor) async {
     final dynamic platform = reproductor.platform;
     if (platform == null) return;
@@ -43,36 +44,39 @@ class PiscinaReproductor {
       } catch (_) {}
     }
 
-    // Aceleración directa por hardware en GPU (mediacodec en Android)
-    if (Platform.isAndroid) {
-      await setProp('hwdec', 'mediacodec');
-    } else {
-      await setProp('hwdec', 'auto-safe');
-    }
-    await setProp('hwdec-codecs', 'all');
+    await Future.wait<void>([
+      // Aceleración directa por hardware en GPU (mediacodec en Android)
+      setProp('hwdec', Platform.isAndroid ? 'mediacodec' : 'auto-safe'),
+      setProp('hwdec-codecs', 'all'),
 
-    // Búsqueda exacta en saltos absolutos (±10 s, capítulos, soltar barra,
-    // reanudación) para nunca rebotar al keyframe anterior en videos con GOP
-    // largo (10-15 s) ni repetir el mismo frame. El arrastre continuo en vivo
-    // solicita explícitamente `absolute+keyframes`.
-    await setProp('hr-seek', 'yes');
-    await setProp('hr-seek-framedrop', 'yes');
-    await setProp('vd-lavc-fast', 'yes');
+      // Búsqueda exacta en saltos absolutos con frame-drop rápido para no rebotar
+      // al keyframe anterior en videos con GOP largo (10-15 s). El arrastre
+      // continuo solicita explícitamente `absolute+keyframes`.
+      setProp('hr-seek', 'yes'),
+      setProp('hr-seek-framedrop', 'yes'),
+      setProp('vd-lavc-fast', 'yes'),
 
-    // Caché local buscable en RAM para saltos cortos instantáneos
-    await setProp('cache', 'yes');
-    await setProp('demuxer-seekable-cache', 'yes');
+      // Caché local buscable en RAM hacia adelante y atrás (16 MiB) para saltos
+      // cortos ±10 s / ±30 s sin lecturas extra a disco.
+      setProp('cache', 'yes'),
+      setProp('demuxer-seekable-cache', 'yes'),
+      setProp('demuxer-max-back-bytes', '16777216'),
 
-    // Amplificador de audio por software hasta 200% (libmpv usa 130 por defecto)
-    await setProp('volume-max', '200');
+      // Amplificador de audio por software hasta 200% (libmpv usa 130 por defecto)
+      setProp('volume-max', '200'),
 
-    // Detección rápida de pistas y subtítulos locales
-    await setProp('sub-auto', 'fuzzy');
-    await setProp('sub-file-paths', 'subs:Subs:subtitles:Subtitles');
-    await setProp('audio-file-auto', 'fuzzy');
-    await setProp('demuxer-mkv-subtitle-preroll', 'yes');
-    await setProp('demuxer-lavf-probesize', '5000000');
-    await setProp('demuxer-lavf-analyzeduration', '5');
+      // Detección rápida de pistas y subtítulos locales sin sobrecargar apertura
+      setProp('sub-auto', 'fuzzy'),
+      setProp('sub-file-paths', 'subs:Subs:subtitles:Subtitles'),
+      setProp('audio-file-auto', 'fuzzy'),
+      setProp('demuxer-lavf-probesize', '1048576'),
+      setProp('demuxer-lavf-analyzeduration', '1.5'),
+
+      // Estado limpio de pistas listo para abrir inmediatamente
+      setProp('aid', 'auto'),
+      setProp('sid', 'auto'),
+      setProp('sub-visibility', 'no'),
+    ]);
   }
 
   /// Crea y configura una nueva instancia lista para reproducir.
@@ -155,18 +159,26 @@ class PiscinaReproductor {
 
     try {
       await reproductor.stop();
-      await reproductor.setRate(1.0);
-      await reproductor.setVolume(100.0);
       final dynamic platform = reproductor.platform;
-      if (platform != null) {
+      Future<void> setProp(String k, String v) async {
+        if (platform == null) return;
         try {
-          await platform.setProperty('af', '');
-          await platform.setProperty('audio-normalize-downmix', 'no');
-          await platform.setProperty('sub-delay', '0');
-          await platform.setProperty('audio-delay', '0');
-          await platform.setProperty('hr-seek', 'yes');
+          await platform.setProperty(k, v);
         } catch (_) {}
       }
+
+      await Future.wait<void>([
+        reproductor.setRate(1.0),
+        reproductor.setVolume(100.0),
+        setProp('af', ''),
+        setProp('audio-normalize-downmix', 'no'),
+        setProp('sub-delay', '0'),
+        setProp('audio-delay', '0'),
+        setProp('aid', 'auto'),
+        setProp('sid', 'auto'),
+        setProp('sub-visibility', 'no'),
+        setProp('hr-seek', 'yes'),
+      ]);
 
       if (_enReposo == null) {
         _enReposo = InstanciaMotorVideo(

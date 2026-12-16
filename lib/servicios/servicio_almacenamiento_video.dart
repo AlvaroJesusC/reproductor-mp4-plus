@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../modelos/modelo_carpeta_video.dart';
 import '../modelos/modelo_orden_videos.dart';
 import '../modelos/modelo_video.dart';
+import 'servicio_duracion_video.dart';
 import 'servicio_preferencias.dart';
 
 /// Servicio de alto rendimiento para escanear, organizar y explorar jerárquicamente carpetas y videos de forma no bloqueante.
@@ -251,32 +252,144 @@ class ServicioAlmacenamientoVideo {
     return (carpetas: conteoCarpetas, videos: conteoVideos);
   }
 
-  /// Escanea el almacenamiento completo en un Isolate secundario para dejar
-  /// el hilo principal de UI 100% libre (cero tirones a 120/144 Hz).
+  /// Escanea el almacenamiento priorizando `MediaStore.Video.Media` en Android
+  /// (una sola consulta SQL nativa en ~20-50 ms que incluye duraciones reales)
+  /// y recurriendo al `Isolate` de disco como respaldo o complemento para
+  /// carpetas personalizadas / archivos no indexados.
   static Future<List<ModeloVideo>> escanearTodosLosVideos() async {
-    final rutaPersonalizada =
-        await ServicioPreferencias.obtenerCarpetaRaizPersonalizada();
-    final criterio = await ServicioPreferencias.obtenerCriterioOrdenVideos();
+    final datos = await Future.wait<Object?>([
+      ServicioPreferencias.obtenerCarpetaRaizPersonalizada(),
+      ServicioPreferencias.obtenerCriterioOrdenVideos(),
+    ]);
+    final rutaPersonalizada = datos[0] as String?;
+    final criterio = datos[1] as CriterioOrdenVideos;
 
-    // Ejecutar todo el recorrido de directorios, lectura stat() y ordenamiento
-    // fuera del Isolate de UI.
-    final listaResultado = await Isolate.run(
-      () => _escanearEnIsolate(
-        rutaPersonalizada: rutaPersonalizada,
-        criterio: criterio,
-      ),
-    );
+    List<ModeloVideo> listaResultado = const [];
+
+    if (Platform.isAndroid) {
+      final desdeMediaStore = await _consultarVideosMediaStore();
+      if (desdeMediaStore.isNotEmpty) {
+        if (rutaPersonalizada != null && rutaPersonalizada.isNotEmpty) {
+          final mapa = <String, ModeloVideo>{
+            for (final v in desdeMediaStore) v.ruta: v,
+          };
+          final extras = await Isolate.run(
+            () => _escanearSoloCarpetaEnIsolate(rutaPersonalizada),
+          );
+          for (final extra in extras) {
+            mapa.putIfAbsent(extra.ruta, () => extra);
+          }
+          listaResultado = mapa.values.toList();
+        } else {
+          listaResultado = desdeMediaStore;
+        }
+        OrdenadorVideos.ordenarVideos(listaResultado, criterio);
+      }
+    }
+
+    // Respaldo completo en Isolate si MediaStore no devolvió resultados o no es Android
+    if (listaResultado.isEmpty) {
+      listaResultado = await Isolate.run(
+        () => _escanearEnIsolate(
+          rutaPersonalizada: rutaPersonalizada,
+          criterio: criterio,
+        ),
+      );
+    }
 
     await ServicioPreferencias.enriquecerVideosConProgreso(listaResultado);
     final favoritos = await ServicioPreferencias.obtenerFavoritos();
     for (final v in listaResultado) {
       v.esFavorito = favoritos.contains(v.ruta);
+      if (v.duracionTotalMs > 0) {
+        ServicioDuracionVideo.registrarDuracionEnMemoria(v, v.duracionTotalMs);
+      }
     }
 
     // Persistir en caché para arranque ultrarrápido (< 50ms)
     await ServicioPreferencias.guardarCacheBiblioteca(listaResultado);
 
     return listaResultado;
+  }
+
+  /// Consulta instantánea a `MediaStore.Video.Media` vía canal nativo Kotlin.
+  static Future<List<ModeloVideo>> _consultarVideosMediaStore() async {
+    try {
+      final crudos = await _canalMetadatos.invokeListMethod<dynamic>(
+        'listarVideosMediaStore',
+      );
+      if (crudos == null || crudos.isEmpty) return const [];
+
+      final modelos = <ModeloVideo>[];
+      final vistas = <String>{};
+      for (final item in crudos) {
+        if (item is! Map) continue;
+        final ruta = item['ruta']?.toString();
+        if (ruta == null || ruta.isEmpty || !vistas.add(ruta)) continue;
+
+        final partesRuta = ruta.split(Platform.pathSeparator);
+        final nombreArchivo = partesRuta.last;
+        final puntoIndex = nombreArchivo.lastIndexOf('.');
+        final ext = puntoIndex != -1
+            ? nombreArchivo.substring(puntoIndex + 1).toLowerCase()
+            : '';
+        if (ext.isNotEmpty && !extensionesSoportadas.contains(ext)) {
+          continue;
+        }
+
+        final nombreBase = puntoIndex != -1
+            ? nombreArchivo.substring(0, puntoIndex)
+            : nombreArchivo;
+        final nombreCarpeta = partesRuta.length > 1
+            ? partesRuta[partesRuta.length - 2]
+            : 'Desconocido';
+
+        final tamanoRaw = item['tamanoBytes'];
+        final fechaRaw = item['fechaModMs'];
+        final duracionRaw = item['duracionMs'];
+
+        final tamanoBytes = tamanoRaw is num ? tamanoRaw.toInt() : 0;
+        final fechaMs = fechaRaw is num ? fechaRaw.toInt() : 0;
+        final duracionMs = duracionRaw is num ? duracionRaw.toInt() : 0;
+
+        modelos.add(
+          ModeloVideo(
+            id: ruta,
+            ruta: ruta,
+            nombre: nombreArchivo,
+            nombreSinExtension: nombreBase,
+            tamanoBytes: tamanoBytes,
+            fechaModificacion: fechaMs > 0
+                ? DateTime.fromMillisecondsSinceEpoch(fechaMs)
+                : DateTime.now(),
+            carpetaContenedora: nombreCarpeta,
+            extension: ext,
+            duracionTotalMs: duracionMs > 0 ? duracionMs : 0,
+          ),
+        );
+      }
+      return modelos;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static List<ModeloVideo> _escanearSoloCarpetaEnIsolate(
+    String rutaPersonalizada,
+  ) {
+    final dirPers = Directory(rutaPersonalizada);
+    if (!dirPers.existsSync()) return const [];
+    final rutasVideos = <String>{};
+    final directoriosVisitados = <String>{};
+    _explorarDirectorioSync(
+      dirPers,
+      rutasVideos,
+      directoriosVisitados,
+      profundidadRestante: 5,
+    );
+    return [
+      for (final ruta in rutasVideos) ModeloVideo.desdeArchivo(File(ruta)),
+    ];
   }
 
   /// Ejecuta el escaneo del sistema de archivos y ordenamiento en un Isolate dedicado.

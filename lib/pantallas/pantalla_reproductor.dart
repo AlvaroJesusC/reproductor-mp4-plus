@@ -126,7 +126,7 @@ class PantallaReproductor extends StatefulWidget {
             ),
           );
         },
-        transitionDuration: const Duration(milliseconds: 190),
+        transitionDuration: const Duration(milliseconds: 120),
         // Al regresar no se mezcla la superficie nativa con la biblioteca.
         reverseTransitionDuration: Duration.zero,
       ),
@@ -305,8 +305,10 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   int _indiceCapituloOSD = 0;
   Timer? _temporizadorOcultarOSD;
 
-  // Fast-Seeking por Keyframes en arrastre y saltos exactos coalescidos en ráfaga a 144Hz
-  static const Duration _debounceSaltoRapido = Duration(milliseconds: 180);
+  // Fast-Seeking por Keyframes en arrastre y saltos exactos:
+  // el primer toque se despacha en 0 ms; solo toques consecutivos en ráfaga
+  // coalescen con esta micro-ventana para no saturar MediaCodec.
+  static const Duration _debounceRafagaSalto = Duration(milliseconds: 80);
   bool _arrastrandoScrubber = false;
   DateTime _ultimoFastSeekTimestamp = DateTime.fromMillisecondsSinceEpoch(0);
   final AcumuladorSaltoRapido _acumuladorSalto = AcumuladorSaltoRapido();
@@ -509,20 +511,30 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         return;
       }
 
-      // Adquirir instancia precalentada del pool (<50ms) con hr-seek=yes y mediacodec
-      final instanciaMotor = await PiscinaReproductor.instancia.adquirir();
+      // Adquirir instancia precalentada del pool (<50ms) en paralelo con las
+      // preferencias iniciales de reproducción para eliminar esperas en fila.
+      final datosInicio = await Future.wait<Object?>([
+        PiscinaReproductor.instancia.adquirir(),
+        ServicioPreferencias.obtenerVelocidadPreferida(),
+        ServicioPreferencias.obtenerDesfaseSubtitulos(),
+        ServicioPreferencias.obtenerDesfaseAudio(),
+      ]);
+      if (!mounted || _estaSaliendo) return;
+
+      final instanciaMotor = datosInicio[0] as InstanciaMotorVideo;
       _reproductor = instanciaMotor.reproductor;
       _controladorVideo = instanciaMotor.controlador;
-      _reproductorCreado = true;
+      _velocidadActual = datosInicio[1] as double;
+      _desfaseSubtitulosSegundos = datosInicio[2] as double;
+      _desfaseAudioSegundos = datosInicio[3] as double;
 
-      _velocidadActual = await ServicioPreferencias.obtenerVelocidadPreferida();
-      await _reproductor.setRate(_velocidadActual);
+      // Montar de inmediato `_LienzoVideo` para que Android adjunte el Surface
+      // en paralelo con `open()` sin esperar a que termine la carga.
+      setState(() {
+        _reproductorCreado = true;
+      });
 
-      _desfaseSubtitulosSegundos =
-          await ServicioPreferencias.obtenerDesfaseSubtitulos();
-      _desfaseAudioSegundos = await ServicioPreferencias.obtenerDesfaseAudio();
-
-      await _cargarYReproducirVideo();
+      await _cargarYReproducirVideo(esAperturaInicial: true);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -622,7 +634,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         }
 
         if (_mostrarControles) {
-          if ((posMs - _ultimaPosicionMs).abs() >= 450 ||
+          if ((posMs - _ultimaPosicionMs).abs() >= 200 ||
               !_reproductor.state.playing) {
             _ultimaPosicionMs = posMs;
             _actualizarProgreso(
@@ -841,7 +853,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     );
   }
 
-  Future<void> _cargarYReproducirVideo() async {
+  Future<void> _cargarYReproducirVideo({bool esAperturaInicial = false}) async {
     final idCarga = ++_idCargaVideo;
     _reanudacionAplicada = false;
     _progresoFinalizadoLimpiado = false;
@@ -857,16 +869,6 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _temporizadorGuardarSeek?.cancel();
 
     try {
-      final archivo = File(_videoActual.ruta);
-      if (!await archivo.exists()) {
-        if (!mounted || idCarga != _idCargaVideo) return;
-        setState(() {
-          _tieneError = true;
-          _mensajeError = 'El archivo de video no existe o no se puede leer.';
-        });
-        return;
-      }
-
       // Esperar cualquier guardado pendiente antes de leer el progreso real en disco.
       if (PantallaReproductor.ultimoGuardadoFuture != null) {
         try {
@@ -876,43 +878,30 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       await ServicioPreferencias.esperarEscriturasPendientes();
       if (!mounted || _estaSaliendo || idCarga != _idCargaVideo) return;
 
-      // Aplicar retardos de subtítulos y audio
-      try {
-        final dynamic platform = _reproductor.platform;
-        if (platform != null) {
-          if (_desfaseSubtitulosSegundos != 0.0) {
-            await platform.setProperty(
-              'sub-delay',
-              _desfaseSubtitulosSegundos.toStringAsFixed(3),
-            );
-          }
-          if (_desfaseAudioSegundos != 0.0) {
-            await platform.setProperty(
-              'audio-delay',
-              _desfaseAudioSegundos.toStringAsFixed(3),
-            );
-          }
-          await _aplicarEstiloSubtitulosAlMotor();
-          await _aplicarModoNocheAlMotor(
-            ServicioPreferencias.modoNocheAudioNotifier.value,
-          );
-        }
-      } catch (_) {}
+      // Leer existencia y estado persistido en un único lote paralelo.
+      final archivo = File(_videoActual.ruta);
+      final datosArchivo = await Future.wait<Object?>([
+        archivo.exists(),
+        ServicioPreferencias.esVideoCompletado(_videoActual.ruta),
+        ServicioPreferencias.obtenerPosicionGuardada(_videoActual.ruta),
+        ServicioPreferencias.obtenerDuracionGuardada(_videoActual.ruta),
+      ]);
+      if (!mounted || _estaSaliendo || idCarga != _idCargaVideo) return;
 
-      // Fuente única de verdad: leer primero el estado persistido en SharedPreferences
-      // para evitar reanudar con copias obsoletas en memoria.
-      final estaCompletadoEnDisco = await ServicioPreferencias.esVideoCompletado(
-        _videoActual.ruta,
-      );
+      final existeArchivo = datosArchivo[0] as bool;
+      if (!existeArchivo) {
+        setState(() {
+          _tieneError = true;
+          _mensajeError = 'El archivo de video no existe o no se puede leer.';
+        });
+        return;
+      }
+
+      final estaCompletadoEnDisco = datosArchivo[1] as bool;
       final posicionDiscoMs = estaCompletadoEnDisco
           ? 0
-          : await ServicioPreferencias.obtenerPosicionGuardada(
-              _videoActual.ruta,
-            );
-      final duracionDiscoMs = await ServicioPreferencias.obtenerDuracionGuardada(
-        _videoActual.ruta,
-      );
-      if (!mounted || _estaSaliendo || idCarga != _idCargaVideo) return;
+          : (datosArchivo[2] as int);
+      final duracionDiscoMs = datosArchivo[3] as int;
 
       _videoActual.estaCompletado = estaCompletadoEnDisco;
       if (duracionDiscoMs > 0 && _videoActual.duracionTotalMs <= 0) {
@@ -939,24 +928,29 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         );
       }
 
-      // Configurar suscripciones reactivas del motor
+      // Configurar suscripciones reactivas del motor antes de abrir
       _configurarSuscripcionesMotor();
 
-      // Restablecer selección previa de pistas en libmpv para evitar que un
-      // `aid`/`sid` de otro video deje sin audio o sin subtítulos al nuevo archivo.
-      final dynamic platformReset = _reproductor.platform;
-      if (platformReset != null) {
-        await _establecerPropiedadMpvSegura(platformReset, 'aid', 'auto');
-        await _establecerPropiedadMpvSegura(platformReset, 'sid', 'auto');
-        await _establecerPropiedadMpvSegura(
-          platformReset,
-          'sub-visibility',
-          'no',
-        );
+      // Al cambiar de video sobre una instancia ya usada, restablecer selección
+      // de pistas en paralelo para que `aid`/`sid` previos no afecten al nuevo archivo.
+      // En apertura inicial la instancia del pool ya viene limpia.
+      if (!esAperturaInicial) {
+        final dynamic platformReset = _reproductor.platform;
+        if (platformReset != null) {
+          await Future.wait<void>([
+            _establecerPropiedadMpvSegura(platformReset, 'aid', 'auto'),
+            _establecerPropiedadMpvSegura(platformReset, 'sid', 'auto'),
+            _establecerPropiedadMpvSegura(
+              platformReset,
+              'sub-visibility',
+              'no',
+            ),
+          ]);
+        }
       }
 
-      // Abrir usando `Media.start` nativo de libmpv (hook on_load) para posicionar
-      // el demuxer directamente en el minuto guardado sin carreras al iniciar.
+      // Abrir directo con `play: true` y `Media.start` nativo de libmpv (hook on_load)
+      // para arrancar reproducción en el primer frame sin bloquear esperando `duration`.
       final media = objetivoInicialMs > 0
           ? Media(
               _videoActual.ruta,
@@ -964,29 +958,13 @@ class _PantallaReproductorState extends State<PantallaReproductor>
             )
           : Media(_videoActual.ruta);
 
-      await _reproductor.open(media, play: false);
-      if (!mounted || _estaSaliendo || idCarga != _idCargaVideo) return;
-
-      unawaited(_cargarCapitulosDesdeMetadatos());
-      unawaited(_cargarPistasDesdeMotor());
-      _programarReintentosDeteccionPistas(idCarga);
-
-      // Cargar subtítulos locales compañeros sin sobrescribir pistas incrustadas
-      unawaited(_buscarYCargarSubtitulosLocales(idCarga));
-
-      final objetivoReanudacionMs = await _aplicarReanudacionInicial(
-        objetivoInicialMs,
-        idCarga,
-      );
-      if (!mounted || _estaSaliendo || idCarga != _idCargaVideo) return;
-
-      _objetivoReanudacionMs = objetivoReanudacionMs;
-      // Evita que el primer evento del motor escriba 0 sobre el progreso.
+      // Evita que el primer evento del motor escriba 0 sobre el progreso guardado.
       _ultimoGuardadoTimestamp = DateTime.now().millisecondsSinceEpoch;
-      _reanudacionAplicada = objetivoReanudacionMs == 0;
-      await _reproductor.play();
+      _reanudacionAplicada = objetivoInicialMs == 0;
 
+      await _reproductor.open(media, play: true);
       if (!mounted || _estaSaliendo || idCarga != _idCargaVideo) return;
+
       _sincronizarEstadoInterfaz();
 
       // Registrar sesión en GestorPipGlobal para persistencia en miniplayer
@@ -1001,13 +979,23 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       setState(() {
         _estaInicializado = true;
       });
+
+      // Aplicar propiedades secundarias (velocidad, retardos, estilo de subtítulos,
+      // modo noche) en paralelo sin retrasar jamás el primer fotograma.
+      unawaited(_aplicarPropiedadesSecundariasPostApertura(idCarga));
+
       _controladorVistaPrevia.prepararParaVideo(
         _videoActual.ruta,
         duracionInicialMs: _videoActual.duracionTotalMs,
       );
 
-      if (objetivoReanudacionMs > 0) {
-        unawaited(_verificarReanudacion(objetivoReanudacionMs, idCarga));
+      unawaited(_cargarCapitulosDesdeMetadatos());
+      unawaited(_cargarPistasDesdeMotor());
+      _programarReintentosDeteccionPistas(idCarga);
+      unawaited(_buscarYCargarSubtitulosLocales(idCarga));
+
+      if (objetivoInicialMs > 0) {
+        unawaited(_verificarReanudacion(objetivoInicialMs, idCarga));
       }
       _reiniciarTemporizadorOcultarControles();
     } catch (e) {
@@ -1019,42 +1007,47 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     }
   }
 
-  Future<int> _aplicarReanudacionInicial(
-    int posicionGuardadaMs,
-    int idCarga,
-  ) async {
-    if (posicionGuardadaMs <= LogicaReanudacionVideo.umbralMinimoProgresoMs) {
-      return 0;
+  /// Aplica velocidad, retardos, estilo de subtítulos y modo noche en paralelo
+  /// tras despachar `open(play: true)` para mantener la apertura instantánea.
+  Future<void> _aplicarPropiedadesSecundariasPostApertura(int idCarga) async {
+    if (!mounted || _estaSaliendo || !_reproductorCreado || idCarga != _idCargaVideo) {
+      return;
     }
+    try {
+      final dynamic platform = _reproductor.platform;
+      final tareas = <Future<void>>[];
 
-    var duracion = _reproductor.state.duration;
-    if (duracion <= Duration.zero) {
-      duracion = await _reproductor.stream.duration
-          .firstWhere((valor) => valor > Duration.zero)
-          .timeout(
-            const Duration(milliseconds: 1500),
-            onTimeout: () => Duration.zero,
+      if ((_velocidadActual - 1.0).abs() > 0.001) {
+        tareas.add(_reproductor.setRate(_velocidadActual).catchError((_) {}));
+      }
+      if (platform != null) {
+        if (_desfaseSubtitulosSegundos != 0.0) {
+          tareas.add(
+            _establecerPropiedadMpvSegura(
+              platform,
+              'sub-delay',
+              _desfaseSubtitulosSegundos.toStringAsFixed(3),
+            ),
           );
-    }
-    if (!mounted || _estaSaliendo || idCarga != _idCargaVideo) return 0;
-
-    final duracionRealMs = duracion.inMilliseconds;
-    final objetivoMs = LogicaReanudacionVideo.ajustarObjetivoADuracionReal(
-      objetivoMs: posicionGuardadaMs,
-      duracionRealMs: duracionRealMs,
-    );
-    if (objetivoMs <= LogicaReanudacionVideo.umbralMinimoProgresoMs) {
-      return 0;
-    }
-
-    final posicionActualMs = _reproductor.state.position.inMilliseconds;
-    if (!LogicaReanudacionVideo.estaReanudacionConfirmada(
-      posicionActualMs: posicionActualMs,
-      objetivoMs: objetivoMs,
-    )) {
-      await _reproductor.seek(Duration(milliseconds: objetivoMs));
-    }
-    return objetivoMs;
+        }
+        if (_desfaseAudioSegundos != 0.0) {
+          tareas.add(
+            _establecerPropiedadMpvSegura(
+              platform,
+              'audio-delay',
+              _desfaseAudioSegundos.toStringAsFixed(3),
+            ),
+          );
+        }
+      }
+      tareas.add(_aplicarEstiloSubtitulosAlMotor());
+      if (ServicioPreferencias.modoNocheAudioNotifier.value) {
+        tareas.add(_aplicarModoNocheAlMotor(true));
+      }
+      if (tareas.isNotEmpty) {
+        await Future.wait<void>(tareas);
+      }
+    } catch (_) {}
   }
 
   /// Verifica en varios intentos tras iniciar la reproducción que el motor haya
@@ -1082,7 +1075,14 @@ class _PantallaReproductorState extends State<PantallaReproductor>
           duracionRealMs: durMs,
         );
         if (objetivoActual <= LogicaReanudacionVideo.umbralMinimoProgresoMs) {
+          _objetivoReanudacionMs = 0;
           _reanudacionAplicada = true;
+          if (_reproductor.state.position.inMilliseconds >
+              LogicaReanudacionVideo.umbralMinimoProgresoMs) {
+            try {
+              await _reproductor.seek(Duration.zero);
+            } catch (_) {}
+          }
           return;
         }
       }
@@ -1562,18 +1562,28 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       );
     }
 
-    // 3. Coalescer ráfagas rápidas en un único seek exacto (evita que múltiples
-    //    seeks en <180 ms bloqueen MediaCodec repitiendo el mismo fotograma).
-    _saltoPendienteDespachoMs = resultado.destinoMs;
+    // 3. Despacho inmediato (0 ms) en el primer toque; solo coalescer toques
+    //    consecutivos de ráfaga (80 ms) o cuando ya hay un seek en vuelo para
+    //    evitar colisiones en MediaCodec sin añadir latencia al salto normal.
+    final esToqueConsecutivoRafaga =
+        resultado.deltaAcumuladoSegundos.abs() > deltaSegundos.abs();
     _temporizadorDespachoSalto?.cancel();
-    _temporizadorDespachoSalto = Timer(_debounceSaltoRapido, () {
-      if (!mounted || _estaSaliendo) return;
-      final destinoFinalMs = _saltoPendienteDespachoMs;
+    _temporizadorDespachoSalto = null;
+
+    if (!esToqueConsecutivoRafaga && !_seekEnVuelo) {
       _saltoPendienteDespachoMs = null;
-      if (destinoFinalMs != null) {
-        _despacharSeek(destinoFinalMs, exacto: true);
-      }
-    });
+      _despacharSeek(resultado.destinoMs, exacto: true);
+    } else {
+      _saltoPendienteDespachoMs = resultado.destinoMs;
+      _temporizadorDespachoSalto = Timer(_debounceRafagaSalto, () {
+        if (!mounted || _estaSaliendo) return;
+        final destinoFinalMs = _saltoPendienteDespachoMs;
+        _saltoPendienteDespachoMs = null;
+        if (destinoFinalMs != null) {
+          _despacharSeek(destinoFinalMs, exacto: true);
+        }
+      });
+    }
     _programarGuardadoTrasSeek(resultado.destinoMs);
   }
 
@@ -1588,7 +1598,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   void _ejecutarFastSeek(Duration posicion) {
     if (!_estaInicializado || _estaSaliendo) return;
     final ahora = DateTime.now();
-    if (ahora.difference(_ultimoFastSeekTimestamp).inMilliseconds >= 75) {
+    if (ahora.difference(_ultimoFastSeekTimestamp).inMilliseconds >= 45) {
       _ultimoFastSeekTimestamp = ahora;
       _despacharSeek(posicion.inMilliseconds, exacto: false);
     }
@@ -2596,11 +2606,10 @@ class _PantallaReproductorState extends State<PantallaReproductor>
           ? (estiloForzado ?? ServicioPreferencias.estiloSubtitulosNotifier.value)
                 .aPropiedadesMpv()
           : EstiloSubtitulos.propiedadesMpvPorDefecto();
-      for (final entrada in propiedades.entries) {
-        try {
-          await platform.setProperty(entrada.key, entrada.value);
-        } catch (_) {}
-      }
+      await Future.wait<void>([
+        for (final entrada in propiedades.entries)
+          _establecerPropiedadMpvSegura(platform, entrada.key, entrada.value),
+      ]);
     } catch (_) {}
   }
 
@@ -2627,13 +2636,18 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     try {
       final dynamic platform = _reproductor.platform;
       if (platform == null) return;
-      try {
-        await platform.setProperty(
+      await Future.wait<void>([
+        _establecerPropiedadMpvSegura(
+          platform,
           'audio-normalize-downmix',
           activo ? 'yes' : 'no',
-        );
-      } catch (_) {}
-      await platform.setProperty('af', activo ? _filtroModoNocheMpv : '');
+        ),
+        _establecerPropiedadMpvSegura(
+          platform,
+          'af',
+          activo ? _filtroModoNocheMpv : '',
+        ),
+      ]);
     } catch (_) {}
   }
 
@@ -3872,7 +3886,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
 
     // Si la aplicación se encuentra en modo Picture-in-Picture nativo del sistema Android,
     // renderizar ÚNICAMENTE el video puro y limpio sin barras de interfaz, controles ni gestos.
-    if (ServicioPipNativo.estaEnPip && _estaInicializado) {
+    if (ServicioPipNativo.estaEnPip && _reproductorCreado) {
       return ColoredBox(
         color: Colors.black,
         child: Stack(
@@ -3964,7 +3978,9 @@ class _PantallaReproductorState extends State<PantallaReproductor>
               fit: StackFit.expand,
               children: [
                 // 1. RENDERIZADO DEL VIDEO NATIVO CON MEDIA_KIT (LIBMPV) AISLADO CON TRANSFORM
-                if (_estaInicializado)
+                // Se monta en cuanto existe `_reproductorCreado` y nunca se desmonta al cambiar
+                // de video para evitar desconectar y reconectar el Surface hardware en Android.
+                if (_reproductorCreado)
                   ClipRect(
                     child: ValueListenableBuilder<Matrix4>(
                       valueListenable: _matrizTransformacionZoom,
@@ -3984,8 +4000,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                         ),
                       ),
                     ),
-                  )
-                else
+                  ),
+                if (!_estaInicializado)
                   const Center(
                     child: CircularProgressIndicator(
                       valueColor: AlwaysStoppedAnimation<Color>(
@@ -3997,7 +4013,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                 // 1.2 CAPA DE SUBTÍTULOS ESTILIZADOS EN TIEMPO REAL (144Hz)
                 // Se pinta directamente con el estilo activo (color, tamaño, posición,
                 // fondo y contorno) y se actualiza al instante sin reconstruir el video.
-                if (_estaInicializado)
+                if (_reproductorCreado)
                   Positioned.fill(
                     child: SafeArea(
                       child: CapaSubtitulosEstilizados(

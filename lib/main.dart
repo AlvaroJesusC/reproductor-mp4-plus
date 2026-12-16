@@ -9,19 +9,18 @@ import 'constantes/temas_app.dart';
 import 'pantallas/pantalla_principal.dart';
 import 'servicios/piscina_reproductor.dart';
 import 'servicios/servicio_miniaturas_video.dart';
+import 'servicios/servicio_preferencias.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
 
   // Desbloqueo de la tasa de refresco máxima del hardware (144Hz / 120Hz)
-  // en paneles compatibles para fluidez absoluta a 6.9ms por fotograma.
+  // sin bloquear el primer fotograma de la aplicación.
   if (Platform.isAndroid) {
-    try {
-      await FlutterDisplayMode.setHighRefreshRate();
-    } catch (_) {
-      // Silencioso en emuladores o dispositivos sin soporte
-    }
+    unawaited(
+      FlutterDisplayMode.setHighRefreshRate().catchError((_) {}),
+    );
   }
 
   // Optimización de memoria RAM: 300 miniaturas acotadas (~22-35 MB) en caché GPU/RAM
@@ -30,8 +29,9 @@ void main() async {
       64 * 1024 * 1024; // 64 MB
   PaintingBinding.instance.imageCache.maximumSize = 300;
 
-  // Inicializar e indexar en RAM el directorio de miniaturas de forma asíncrona
-  unawaited(ServicioMiniaturasVideo.inicializar());
+  // Precalentar preferencias e indexar en RAM el directorio de miniaturas en paralelo
+  unawaited(ServicioPreferencias.cargarPreferenciasAvanzadas().catchError((_) {}));
+  unawaited(ServicioMiniaturasVideo.inicializar().catchError((_) {}));
 
   // Configuración de estilo de la barra de estado y navegación
   SystemChrome.setSystemUIOverlayStyle(
