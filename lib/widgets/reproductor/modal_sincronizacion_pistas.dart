@@ -118,8 +118,8 @@ class _ModalSincronizacionPistasState extends State<ModalSincronizacionPistas> {
                 ? InkWell(
                     onTap: _restablecerTodo,
                     borderRadius: BorderRadius.circular(7),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -128,7 +128,7 @@ class _ModalSincronizacionPistasState extends State<ModalSincronizacionPistas> {
                             size: 13,
                             color: ColoresApp.acentoAmbar,
                           ),
-                          SizedBox(width: 3),
+                          const SizedBox(width: 3),
                           Text(
                             'Restablecer',
                             style: TextStyle(
@@ -248,8 +248,8 @@ class _TarjetaControlDesfase extends StatelessWidget {
                     alReiniciar();
                   },
                   borderRadius: BorderRadius.circular(5),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -258,7 +258,7 @@ class _TarjetaControlDesfase extends StatelessWidget {
                           size: 11,
                           color: ColoresApp.acentoAmbar,
                         ),
-                        SizedBox(width: 2),
+                        const SizedBox(width: 2),
                         Text(
                           '0.0s',
                           style: TextStyle(

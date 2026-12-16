@@ -346,8 +346,8 @@ class _EncabezadoCarruselMasVideos extends StatelessWidget {
               color: ColoresApp.acentoPrimario.withValues(alpha: 0.22),
               borderRadius: BorderRadius.circular(6),
             ),
-            child: const Padding(
-              padding: EdgeInsets.all(4.5),
+            child: Padding(
+              padding: const EdgeInsets.all(4.5),
               child: Icon(
                 Icons.video_library_rounded,
                 color: ColoresApp.acentoPrimario,
@@ -605,7 +605,7 @@ class _TarjetaCarruselVideo extends StatelessWidget {
                             child: LinearProgressIndicator(
                               value: math.max(0.03, porcentaje),
                               backgroundColor: Colors.black54,
-                              valueColor: const AlwaysStoppedAnimation<Color>(
+                              valueColor: AlwaysStoppedAnimation<Color>(
                                 ColoresApp.barraProgreso,
                               ),
                               minHeight: 2.5,

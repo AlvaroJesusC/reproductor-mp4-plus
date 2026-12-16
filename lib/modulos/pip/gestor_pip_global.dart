@@ -5,6 +5,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../../modelos/modelo_video.dart';
 import '../../pantallas/pantalla_reproductor.dart';
+import '../../servicios/logica_modo_noche_audio.dart';
 import '../../servicios/logica_reanudacion_video.dart';
 import '../../servicios/piscina_reproductor.dart';
 import '../../servicios/servicio_preferencias.dart';
@@ -43,6 +44,62 @@ class GestorPipGlobal {
     ServicioPipNativo.streamCierrePip.listen((_) {
       unawaited(cerrar());
     });
+
+    // Transición suave de Modo Noche desde Ajustes mientras suena el mini-reproductor
+    ServicioPreferencias.modoNocheAudioNotifier.addListener(
+      _alCambiarModoNocheEnPip,
+    );
+  }
+
+  double _intensidadModoNochePip = 0.0;
+  int _idTransicionModoNochePip = 0;
+
+  void _alCambiarModoNocheEnPip() {
+    if (estadoPip.value != EstadoPip.minimizadoInApp &&
+        estadoPip.value != EstadoPip.pipNativoSistema) {
+      return;
+    }
+    final rep = reproductor;
+    if (rep == null) return;
+    unawaited(
+      _aplicarRampaModoNocheEnPip(
+        rep,
+        ServicioPreferencias.modoNocheAudioNotifier.value,
+      ),
+    );
+  }
+
+  Future<void> _aplicarRampaModoNocheEnPip(
+    Player rep,
+    bool activo,
+  ) async {
+    final dynamic platform = rep.platform;
+    if (platform == null) return;
+    final objetivo = activo ? 1.0 : 0.0;
+    final idTransicion = ++_idTransicionModoNochePip;
+    final pasos = LogicaModoNocheAudio.generarPasosRampa(
+      inicio: _intensidadModoNochePip,
+      fin: objetivo,
+    );
+    for (var i = 0; i < pasos.length; i++) {
+      if (idTransicion != _idTransicionModoNochePip ||
+          !identical(reproductor, rep)) {
+        return;
+      }
+      final comandos = LogicaModoNocheAudio.construirComandosGanancia(pasos[i]);
+      await Future.wait<void>([
+        for (final cmd in comandos)
+          () async {
+            try {
+              await platform.command(cmd);
+            } catch (_) {}
+          }(),
+      ]);
+      _intensidadModoNochePip = pasos[i];
+      if (i < pasos.length - 1) {
+        await Future<void>.delayed(LogicaModoNocheAudio.intervaloPasoRampa);
+      }
+    }
   }
 
   EstadoPip _estadoPrevioAlPip = EstadoPip.reproductorCompleto;
@@ -90,6 +147,8 @@ class GestorPipGlobal {
     this.indiceActual = indiceActual;
     tituloVideo.value = video.nombreSinExtension;
     estadoPip.value = EstadoPip.reproductorCompleto;
+    _intensidadModoNochePip =
+        ServicioPreferencias.modoNocheAudioNotifier.value ? 1.0 : 0.0;
     _ultimoGuardadoTimestamp = DateTime.now().millisecondsSinceEpoch;
     _ultimaPosicionValidaMs = reproductor.state.position.inMilliseconds > 0
         ? reproductor.state.position.inMilliseconds
@@ -169,12 +228,15 @@ class GestorPipGlobal {
   /// Contrae el reproductor a la mini-ventana acoplada in-app estilo YouTube.
   void minimizar() {
     if (reproductor != null && videoActual != null) {
+      _intensidadModoNochePip =
+          ServicioPreferencias.modoNocheAudioNotifier.value ? 1.0 : 0.0;
       estadoPip.value = EstadoPip.minimizadoInApp;
     }
   }
 
   /// Marca que el reproductor está en pantalla completa.
   void marcarReproductorCompleto() {
+    _idTransicionModoNochePip++;
     if (reproductor != null) {
       estadoPip.value = EstadoPip.reproductorCompleto;
     }
@@ -185,6 +247,7 @@ class GestorPipGlobal {
     if (videoActual == null || reproductor == null || controladorVideo == null) {
       return;
     }
+    _idTransicionModoNochePip++;
     estadoPip.value = EstadoPip.reproductorCompleto;
     await PantallaReproductor.abrir(
       context,
@@ -265,6 +328,7 @@ class GestorPipGlobal {
     bool guardarProgreso = true,
     bool disponerReproductor = true,
   }) async {
+    _idTransicionModoNochePip++;
     Future<void>? futuroGuardado;
     if (guardarProgreso && videoActual != null && reproductor != null) {
       futuroGuardado = guardarProgresoActual();

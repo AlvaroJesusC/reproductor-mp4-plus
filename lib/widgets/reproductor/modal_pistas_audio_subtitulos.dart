@@ -364,7 +364,7 @@ class _EncabezadoPanelPistas extends StatelessWidget {
               color: ColoresApp.acentoPrimario.withValues(alpha: 0.22),
               borderRadius: BorderRadius.circular(7),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.subtitles_rounded,
               color: ColoresApp.acentoPrimario,
               size: 15,
@@ -387,7 +387,7 @@ class _EncabezadoPanelPistas extends StatelessWidget {
           if (alRecargar != null)
             IconButton(
               icon: recargando
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 15,
                       height: 15,
                       child: CircularProgressIndicator(
@@ -1347,7 +1347,7 @@ class _EstadoVacioPistas extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (cargando)
-            const SizedBox(
+            SizedBox(
               width: 24,
               height: 24,
               child: CircularProgressIndicator(

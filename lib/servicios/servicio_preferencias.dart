@@ -3,9 +3,11 @@ import 'dart:isolate';
 import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../constantes/colores_app.dart';
 import '../modelos/modelo_estilo_subtitulos.dart';
 import '../modelos/modelo_opciones_reproduccion.dart';
 import '../modelos/modelo_orden_videos.dart';
+import '../modelos/modelo_paleta_acento.dart';
 import '../modelos/modelo_video.dart';
 
 /// Servicio optimizado de almacenamiento local de preferencias y progreso de reproducción con caché de instancia.
@@ -88,6 +90,8 @@ class ServicioPreferencias {
     barraIndiceAlfabeticoNotifier.value = true;
     estiloControlesReproductorNotifier.value =
         EstiloControlesReproductor.estandar;
+    ColoresApp.establecerPaleta(PaletaAcentoApp.porDefecto);
+    paletaAcentoNotifier.value = PaletaAcentoApp.porDefecto;
   }
 
   static Future<SharedPreferences> _obtenerInstancia() async {
@@ -907,9 +911,38 @@ class ServicioPreferencias {
     return estilo;
   }
 
+  // ===================== COLOR DE ACENTO DE LA APLICACIÓN =====================
+  static const String _prefClavePaletaAcento = 'paleta_acento_app_v1';
+
+  /// Notificador reactivo de la paleta de color de acento activa en toda la app.
+  static final ValueNotifier<PaletaAcentoApp> paletaAcentoNotifier =
+      ValueNotifier<PaletaAcentoApp>(PaletaAcentoApp.porDefecto);
+
+  /// Guarda la paleta de acento elegida y actualiza de inmediato toda la interfaz.
+  static Future<void> guardarPaletaAcento(PaletaAcentoApp paleta) async {
+    ColoresApp.establecerPaleta(paleta);
+    paletaAcentoNotifier.value = paleta;
+    final prefs = await _obtenerInstancia();
+    await prefs.setString(_prefClavePaletaAcento, paleta.clave);
+  }
+
+  /// Recupera la paleta de acento guardada (por defecto [PaletaAcentoApp.porDefecto]).
+  static Future<PaletaAcentoApp> obtenerPaletaAcento() async {
+    final prefs = await _obtenerInstancia();
+    final paleta = PaletaAcentoApp.desdeClave(
+      prefs.getString(_prefClavePaletaAcento),
+    );
+    ColoresApp.establecerPaleta(paleta);
+    if (paletaAcentoNotifier.value != paleta) {
+      paletaAcentoNotifier.value = paleta;
+    }
+    return paleta;
+  }
+
   /// Hidrata en paralelo todas las preferencias reactivas de UI y reproducción.
   static Future<void> cargarPreferenciasAvanzadas() async {
     await Future.wait([
+      obtenerPaletaAcento(),
       obtenerOpacidadPaneles(),
       obtenerCarruselMasVideos(),
       obtenerEstilizadoSubtitulos(),

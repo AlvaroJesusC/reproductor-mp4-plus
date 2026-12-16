@@ -252,6 +252,7 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    Theme.of(context);
     final videosFiltrados = _videosVisibles;
     final duracionUi = duracionAnimacionSegura(
       context,
@@ -498,13 +499,13 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
                 Container(
                   width: 4,
                   height: 4,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: ColoresApp.acentoSecundario,
                     shape: BoxShape.circle,
                   ),
                 ),
                 const SizedBox(width: 6),
-                const Text(
+                Text(
                   'filtrados',
                   style: TextStyle(
                     color: ColoresApp.acentoSecundario,
@@ -593,7 +594,7 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
                             OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: ColoresApp.acentoSecundario,
-                                side: const BorderSide(
+                                side: BorderSide(
                                   color: ColoresApp.bordeAcento,
                                 ),
                                 shape: RoundedRectangleBorder(

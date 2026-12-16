@@ -12,7 +12,7 @@ class TemasApp {
       primaryColor: ColoresApp.acentoPrimario,
       splashColor: ColoresApp.acentoPrimario.withValues(alpha: 0.12),
       highlightColor: Colors.white.withValues(alpha: 0.04),
-      colorScheme: const ColorScheme.dark(
+      colorScheme: ColorScheme.dark(
         primary: ColoresApp.acentoPrimario,
         secondary: ColoresApp.acentoSecundario,
         tertiary: ColoresApp.acentoVerde,
@@ -63,7 +63,7 @@ class TemasApp {
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return const IconThemeData(
+            return IconThemeData(
               color: ColoresApp.acentoSecundario,
               size: 24,
             );
@@ -75,7 +75,7 @@ class TemasApp {
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return const TextStyle(
+            return TextStyle(
               color: ColoresApp.acentoSecundario,
               fontWeight: FontWeight.w700,
               fontSize: 11.5,

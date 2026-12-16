@@ -72,7 +72,7 @@ class OverlayReproduccionAutomatica extends StatelessWidget {
                               color: Colors.white.withValues(alpha: 0.15),
                             ),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
@@ -80,8 +80,8 @@ class OverlayReproduccionAutomatica extends StatelessWidget {
                                 color: ColoresApp.acentoPrimario,
                                 size: 16,
                               ),
-                              SizedBox(width: 6),
-                              Text(
+                              const SizedBox(width: 6),
+                              const Text(
                                 'A continuación',
                                 style: TextStyle(
                                   color: Colors.white,
@@ -487,7 +487,7 @@ class OverlayReproduccionAutomatica extends StatelessWidget {
               value: progreso,
               strokeWidth: 4,
               strokeCap: StrokeCap.round,
-              valueColor: const AlwaysStoppedAnimation<Color>(
+              valueColor: AlwaysStoppedAnimation<Color>(
                 ColoresApp.acentoPrimario,
               ),
             ),

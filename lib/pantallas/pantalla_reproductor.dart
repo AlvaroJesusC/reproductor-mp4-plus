@@ -19,6 +19,7 @@ import '../modelos/modelo_pista_media.dart';
 import '../modelos/modelo_video.dart';
 import '../servicios/acumulador_salto_rapido.dart';
 import '../servicios/logica_amplificador_audio.dart';
+import '../servicios/logica_modo_noche_audio.dart';
 import '../servicios/logica_reanudacion_video.dart';
 import '../servicios/piscina_reproductor.dart';
 import '../servicios/servicio_almacenamiento_video.dart';
@@ -296,6 +297,11 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   double? _boostPendienteMotor;
   double _ultimoVolumenMpvAplicado = 100.0;
 
+  // Transición fluida sin cortes del Modo Noche de audio vía `af-command`
+  double _intensidadModoNocheActual = 0.0;
+  int _idTransicionModoNoche = 0;
+  bool _cadenaModoNocheDisponible = true;
+
   // Búsqueda precisa por deslizamiento horizontal (Seek Gesture)
   double _posicionInicialTouchX = 0.0;
   int _posicionInicialSeekMs = 0;
@@ -364,13 +370,18 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     });
     unawaited(
       ServicioPreferencias.cargarPreferenciasAvanzadas().then((_) {
-        if (!mounted || _estaSaliendo) return;
+        if (!mounted || _estaSaliendo || !_reproductorCreado) return;
         unawaited(_aplicarEstiloSubtitulosAlMotor());
-        unawaited(
-          _aplicarModoNocheAlMotor(
-            ServicioPreferencias.modoNocheAudioNotifier.value,
-          ),
-        );
+        final objetivo =
+            ServicioPreferencias.modoNocheAudioNotifier.value ? 1.0 : 0.0;
+        if ((_intensidadModoNocheActual - objetivo).abs() >= 0.001) {
+          unawaited(
+            _aplicarModoNocheAlMotor(
+              ServicioPreferencias.modoNocheAudioNotifier.value,
+              animado: false,
+            ),
+          );
+        }
       }),
     );
     ServicioPreferencias.estilizadoSubtitulosNotifier.addListener(
@@ -465,6 +476,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         _reproductor = widget.reproductorExistente!;
         _controladorVideo = widget.controladorExistente!;
         _reproductorCreado = true;
+        _intensidadModoNocheActual =
+            ServicioPreferencias.modoNocheAudioNotifier.value ? 1.0 : 0.0;
         _reanudacionAplicada = true;
         _progresoFinalizadoLimpiado = _videoActual.estaCompletado;
         _velocidadActual = _reproductor.state.rate > 0
@@ -795,6 +808,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         // Errores no fatales de filtros de audio/subtítulos nunca deben tumbar el video:
         // limpiamos el filtro fallido y dejamos la reproducción continuar intacta.
         if (PantallaReproductor.esErrorFiltroNoFatal(error)) {
+          _cadenaModoNocheDisponible = false;
           try {
             final dynamic platform = _reproductor.platform;
             if (platform != null) {
@@ -931,22 +945,45 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       // Configurar suscripciones reactivas del motor antes de abrir
       _configurarSuscripcionesMotor();
 
+      // Sincronizar la cadena `af` de Modo Noche ANTES de `open()` (sin audio
+      // reproduciéndose aún -> cero cortes) para que libmpv inicialice las 3 bandas
+      // con la ganancia exacta desde la primera muestra de audio.
+      final modoNocheInicial = ServicioPreferencias.modoNocheAudioNotifier.value;
+      final intensidadInicial = modoNocheInicial ? 1.0 : 0.0;
+      final dynamic platformPreOpen = _reproductor.platform;
+      final tareasPreOpen = <Future<void>>[];
+      if (platformPreOpen != null && _cadenaModoNocheDisponible) {
+        if (esAperturaInicial ||
+            (_intensidadModoNocheActual - intensidadInicial).abs() >= 0.001) {
+          tareasPreOpen.add(
+            _establecerPropiedadMpvSegura(
+              platformPreOpen,
+              'af',
+              LogicaModoNocheAudio.construirCadenaAf(
+                intensidad: intensidadInicial,
+              ),
+            ),
+          );
+        }
+        _intensidadModoNocheActual = intensidadInicial;
+      }
+
       // Al cambiar de video sobre una instancia ya usada, restablecer selección
       // de pistas en paralelo para que `aid`/`sid` previos no afecten al nuevo archivo.
       // En apertura inicial la instancia del pool ya viene limpia.
-      if (!esAperturaInicial) {
-        final dynamic platformReset = _reproductor.platform;
-        if (platformReset != null) {
-          await Future.wait<void>([
-            _establecerPropiedadMpvSegura(platformReset, 'aid', 'auto'),
-            _establecerPropiedadMpvSegura(platformReset, 'sid', 'auto'),
-            _establecerPropiedadMpvSegura(
-              platformReset,
-              'sub-visibility',
-              'no',
-            ),
-          ]);
-        }
+      if (!esAperturaInicial && platformPreOpen != null) {
+        tareasPreOpen.addAll([
+          _establecerPropiedadMpvSegura(platformPreOpen, 'aid', 'auto'),
+          _establecerPropiedadMpvSegura(platformPreOpen, 'sid', 'auto'),
+          _establecerPropiedadMpvSegura(
+            platformPreOpen,
+            'sub-visibility',
+            'no',
+          ),
+        ]);
+      }
+      if (tareasPreOpen.isNotEmpty) {
+        await Future.wait<void>(tareasPreOpen);
       }
 
       // Abrir directo con `play: true` y `Media.start` nativo de libmpv (hook on_load)
@@ -1041,9 +1078,6 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         }
       }
       tareas.add(_aplicarEstiloSubtitulosAlMotor());
-      if (ServicioPreferencias.modoNocheAudioNotifier.value) {
-        tareas.add(_aplicarModoNocheAlMotor(true));
-      }
       if (tareas.isNotEmpty) {
         await Future.wait<void>(tareas);
       }
@@ -2431,7 +2465,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         SnackBar(
           content: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.check_circle_rounded,
                 color: ColoresApp.acentoPrimario,
                 size: 20,
@@ -2585,7 +2619,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     if (!mounted || _estaSaliendo) return;
     final activo = ServicioPreferencias.modoNocheAudioNotifier.value;
     setState(() {});
-    unawaited(_aplicarModoNocheAlMotor(activo));
+    unawaited(_aplicarModoNocheAlMotor(activo, animado: true));
   }
 
   void _cambiarEstiloSubtitulosEnVivo(EstiloSubtitulos nuevoEstilo) {
@@ -2614,40 +2648,79 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   }
 
   void _cambiarModoNocheAudio(bool activo) {
+    final yaIgual = ServicioPreferencias.modoNocheAudioNotifier.value == activo;
     unawaited(
       ServicioPreferencias.guardarModoNocheAudio(activo).catchError((_) {}),
     );
-    unawaited(_aplicarModoNocheAlMotor(activo));
+    // `guardarModoNocheAudio` notifica a `_alCambiarModoNocheGlobal` cuando cambia el valor;
+    // solo despachamos directamente si el notificador ya tenía ese mismo valor.
+    if (yaIgual) {
+      unawaited(_aplicarModoNocheAlMotor(activo, animado: true));
+    }
     if (mounted) {
       setState(() {});
     }
   }
 
-  /// Perfil ecualizador nocturno compatible con el filtro `ff_af_equalizer`
-  /// compilado en `media_kit_libs_android_video`: atenúa graves/explosiones
-  /// (`80 Hz`), realza la banda de diálogos (`2 kHz`) y suaviza agudos (`10 kHz`).
-  static const String _filtroModoNocheMpv =
-      'lavfi=[equalizer=f=80:width_type=o:w=1.5:g=-7,equalizer=f=2000:width_type=o:w=1.8:g=5,equalizer=f=10000:width_type=o:w=1.5:g=-3]';
+  /// Activa o desactiva el Modo Noche en `libmpv` modulando las ganancias de la
+  /// cadena persistente (`@noche_bajos`, `@noche_voces`, `@noche_agudos`) con
+  /// `af-command` y una rampa suave (~180 ms), eliminando el corte de audio que
+  /// ocurre al reconstruir la propiedad `af`.
+  Future<void> _aplicarModoNocheAlMotor(
+    bool activo, {
+    bool animado = true,
+  }) async {
+    if (!_reproductorCreado || _estaSaliendo || !_cadenaModoNocheDisponible) {
+      return;
+    }
+    final dynamic platform = _reproductor.platform;
+    if (platform == null) return;
 
-  /// Activa o desactiva el Modo Noche en `libmpv` usando filtros verificados en Android
-  /// (`audio-normalize-downmix` + `equalizer`) sin interrumpir jamás la reproducción.
-  Future<void> _aplicarModoNocheAlMotor(bool activo) async {
-    if (!_reproductorCreado || _estaSaliendo) return;
-    try {
-      final dynamic platform = _reproductor.platform;
-      if (platform == null) return;
+    final double objetivo = activo ? 1.0 : 0.0;
+    final int idTransicion = ++_idTransicionModoNoche;
+
+    Future<void> enviarGanancias(double intensidad) async {
+      final comandos = LogicaModoNocheAudio.construirComandosGanancia(
+        intensidad,
+      );
       await Future.wait<void>([
-        _establecerPropiedadMpvSegura(
-          platform,
-          'audio-normalize-downmix',
-          activo ? 'yes' : 'no',
-        ),
-        _establecerPropiedadMpvSegura(
-          platform,
-          'af',
-          activo ? _filtroModoNocheMpv : '',
-        ),
+        for (final cmd in comandos)
+          _ejecutarComandoMpvSeguro(platform, cmd),
       ]);
+      _intensidadModoNocheActual = intensidad;
+    }
+
+    if (!animado || (_intensidadModoNocheActual - objetivo).abs() < 0.001) {
+      await enviarGanancias(objetivo);
+      return;
+    }
+
+    final pasos = LogicaModoNocheAudio.generarPasosRampa(
+      inicio: _intensidadModoNocheActual,
+      fin: objetivo,
+    );
+
+    for (var i = 0; i < pasos.length; i++) {
+      if (!mounted ||
+          _estaSaliendo ||
+          !_reproductorCreado ||
+          !_cadenaModoNocheDisponible ||
+          idTransicion != _idTransicionModoNoche) {
+        return;
+      }
+      await enviarGanancias(pasos[i]);
+      if (i < pasos.length - 1) {
+        await Future<void>.delayed(LogicaModoNocheAudio.intervaloPasoRampa);
+      }
+    }
+  }
+
+  Future<void> _ejecutarComandoMpvSeguro(
+    dynamic platform,
+    List<String> comando,
+  ) async {
+    try {
+      await platform.command(comando);
     } catch (_) {}
   }
 
@@ -3714,6 +3787,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
 
   @override
   void dispose() {
+    _idTransicionModoNoche++;
     _temporizadorPausaSegundoPlano?.cancel();
     _subscripcionPipNativo?.cancel();
     _subscripcionCierrePipNativo?.cancel();
@@ -3836,7 +3910,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.error_outline_rounded,
                   color: ColoresApp.acentoPrimario,
                   size: 56,
@@ -3863,14 +3937,15 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: ColoresApp.acentoPrimario,
+                    foregroundColor: ColoresApp.textoSobreAcento,
                   ),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.arrow_back_rounded,
-                    color: Colors.white,
+                    color: ColoresApp.textoSobreAcento,
                   ),
-                  label: const Text(
+                  label: Text(
                     'Regresar',
-                    style: TextStyle(color: Colors.white),
+                    style: TextStyle(color: ColoresApp.textoSobreAcento),
                   ),
                   onPressed: _manejarSalida,
                 ),
@@ -4002,7 +4077,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                     ),
                   ),
                 if (!_estaInicializado)
-                  const Center(
+                  Center(
                     child: CircularProgressIndicator(
                       valueColor: AlwaysStoppedAnimation<Color>(
                         ColoresApp.acentoPrimario,
@@ -4275,7 +4350,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                     ),
                   ],
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
@@ -4283,8 +4358,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                       color: ColoresApp.acentoAmbar,
                       size: 18,
                     ),
-                    SizedBox(width: 7),
-                    Text(
+                    const SizedBox(width: 7),
+                    const Text(
                       'Desbloquear',
                       style: TextStyle(
                         color: Colors.white,
@@ -4433,7 +4508,7 @@ class PastillaVelocidad2x extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: 5),
-                            const Icon(
+                            Icon(
                               Icons.fast_forward_rounded,
                               color: ColoresApp.acentoPrimario,
                               size: 16,

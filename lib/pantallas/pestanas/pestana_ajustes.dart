@@ -7,7 +7,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_opciones_reproduccion.dart';
 import '../../modelos/modelo_orden_videos.dart';
+import '../../modelos/modelo_paleta_acento.dart';
 import '../../servicios/servicio_preferencias.dart';
+import '../../widgets/dialogo_color_acento.dart';
 
 /// Pestaña dedicada de Ajustes en la barra de navegación inferior.
 /// Centraliza la configuración del reproductor, la biblioteca y las actualizaciones.
@@ -75,6 +77,8 @@ class PestanaAjustesState extends State<PestanaAjustes>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    // Suscribirse al tema activo para repintar en vivo al cambiar el color de acento
+    Theme.of(context);
 
     return ListView(
       controller: _controladorScroll,
@@ -83,6 +87,25 @@ class PestanaAjustesState extends State<PestanaAjustes>
       ),
       padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 88),
       children: [
+        const _EncabezadoSeccionAjustes(titulo: 'Apariencia'),
+        const SizedBox(height: 8),
+        _TarjetaGrupoAjustes(
+          children: [
+            ValueListenableBuilder<PaletaAcentoApp>(
+              valueListenable: ServicioPreferencias.paletaAcentoNotifier,
+              builder: (context, paleta, _) {
+                return _FilaColorAcentoAjuste(
+                  paleta: paleta,
+                  alPresionar: () {
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(DialogoColorAcento.mostrar(context));
+                  },
+                );
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
         const _EncabezadoSeccionAjustes(titulo: 'Reproductor · Audio y Subtítulos'),
         const SizedBox(height: 8),
         _TarjetaGrupoAjustes(
@@ -538,6 +561,116 @@ class _FilaInterruptorAjuste extends StatelessWidget {
                   onChanged: alCambiar,
                 ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FilaColorAcentoAjuste extends StatelessWidget {
+  final PaletaAcentoApp paleta;
+  final VoidCallback alPresionar;
+
+  const _FilaColorAcentoAjuste({
+    required this.paleta,
+    required this.alPresionar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Color de acento: ${paleta.nombre}',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: alPresionar,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 60),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 12, 12),
+              child: Row(
+                children: [
+                  const _IconoAjuste(icono: Icons.palette_rounded),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'Color de acento',
+                          style: TextStyle(
+                            color: ColoresApp.textoPrincipal,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${paleta.nombre} · ${paleta.descripcion}',
+                          style: const TextStyle(
+                            color: ColoresApp.textoSecundario,
+                            fontSize: 12,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: paleta.acentoPrimario.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: paleta.acentoPrimario.withValues(alpha: 0.45),
+                        width: 0.9,
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 12,
+                            height: 12,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: paleta.acentoPrimario,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.35),
+                                width: 0.8,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            paleta.nombre.split(' ').first,
+                            style: TextStyle(
+                              color: paleta.acentoSecundario,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: ColoresApp.textoAtenuado,
+                    size: 20,
+                  ),
+                ],
+              ),
             ),
           ),
         ),

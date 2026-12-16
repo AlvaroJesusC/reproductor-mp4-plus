@@ -105,7 +105,7 @@ class _ModalOpacidadPanelesState extends State<ModalOpacidadPaneles> {
                         ),
                         borderRadius: BorderRadius.circular(9),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.opacity_rounded,
                         color: ColoresApp.acentoPrimario,
                         size: 19,
@@ -295,7 +295,7 @@ class _ModalOpacidadPanelesState extends State<ModalOpacidadPaneles> {
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: ColoresApp.acentoPrimario,
-                        foregroundColor: Colors.white,
+                        foregroundColor: ColoresApp.textoSobreAcento,
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 20,
@@ -483,15 +483,15 @@ class _VistaPreviaOpacidadVideo extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Row(
+                        Row(
                           children: [
                             Icon(
                               Icons.aspect_ratio_rounded,
                               color: ColoresApp.acentoPrimario,
                               size: 12,
                             ),
-                            SizedBox(width: 4),
-                            Expanded(
+                            const SizedBox(width: 4),
+                            const Expanded(
                               child: Text(
                                 'Opciones',
                                 maxLines: 1,

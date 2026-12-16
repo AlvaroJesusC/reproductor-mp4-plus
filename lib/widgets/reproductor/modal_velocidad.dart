@@ -328,7 +328,7 @@ class _EncabezadoPanelVelocidad extends StatelessWidget {
               color: ColoresApp.acentoPrimario.withValues(alpha: 0.25),
               borderRadius: BorderRadius.circular(6),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.speed_rounded,
               color: ColoresApp.acentoPrimario,
               size: 15,
@@ -551,7 +551,7 @@ class _PiePanelVelocidad extends StatelessWidget {
                         width: 0.9,
                       ),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
@@ -559,8 +559,8 @@ class _PiePanelVelocidad extends StatelessWidget {
                           size: 15,
                           color: ColoresApp.acentoPrimario,
                         ),
-                        SizedBox(width: 5),
-                        Flexible(
+                        const SizedBox(width: 5),
+                        const Flexible(
                           child: Text(
                             'Normal 1.0x',
                             style: TextStyle(

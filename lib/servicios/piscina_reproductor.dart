@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'logica_modo_noche_audio.dart';
+import 'servicio_preferencias.dart';
+
 /// Par de motor `Player` y `VideoController` listos para reproducción inmediata.
 class InstanciaMotorVideo {
   final Player reproductor;
@@ -76,6 +79,18 @@ class PiscinaReproductor {
       setProp('aid', 'auto'),
       setProp('sid', 'auto'),
       setProp('sub-visibility', 'no'),
+
+      // Cadena persistente de ecualizador Modo Noche sincronizada al estado actual:
+      // al mantener el grafo montado desde el inicio, activar/desactivar Modo Noche
+      // modula la ganancia en caliente con `af-command` sin cortar ni vaciar el audio.
+      setProp(
+        'af',
+        LogicaModoNocheAudio.construirCadenaAf(
+          intensidad: ServicioPreferencias.modoNocheAudioNotifier.value
+              ? 1.0
+              : 0.0,
+        ),
+      ),
     ]);
   }
 
@@ -170,8 +185,14 @@ class PiscinaReproductor {
       await Future.wait<void>([
         reproductor.setRate(1.0),
         reproductor.setVolume(100.0),
-        setProp('af', ''),
-        setProp('audio-normalize-downmix', 'no'),
+        setProp(
+          'af',
+          LogicaModoNocheAudio.construirCadenaAf(
+            intensidad: ServicioPreferencias.modoNocheAudioNotifier.value
+                ? 1.0
+                : 0.0,
+          ),
+        ),
         setProp('sub-delay', '0'),
         setProp('audio-delay', '0'),
         setProp('aid', 'auto'),

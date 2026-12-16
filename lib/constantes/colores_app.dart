@@ -1,10 +1,22 @@
 import 'package:flutter/material.dart';
+import '../modelos/modelo_paleta_acento.dart';
 
-/// Paleta de colores oscuros cinemáticos (Obsidian Cinema Gold) para el Reproductor MP4.
+/// Paleta de colores oscuros cinemáticos con color de acento personalizable.
 ///
-/// Mantiene el fondo oscuro azulino profundo OLED y usa acentos cálidos en ámbar
-/// dorado complementarios para máximo contraste visual y legibilidad sin saturar.
+/// Mantiene el fondo oscuro azulino profundo OLED y expone tokens de acento
+/// dinámicos alimentados por [PaletaAcentoApp] para que toda la app cambie de
+/// tono en tiempo real desde Ajustes.
 class ColoresApp {
+  static PaletaAcentoApp _paletaActiva = PaletaAcentoApp.porDefecto;
+
+  /// Paleta de acento actualmente activa.
+  static PaletaAcentoApp get paletaActiva => _paletaActiva;
+
+  /// Actualiza la paleta de acento activa en memoria.
+  static void establecerPaleta(PaletaAcentoApp paleta) {
+    _paletaActiva = paleta;
+  }
+
   // Fondos principales (Modo Oscuro Azulino OLED — intactos)
   static const Color fondoPrincipal = Color(0xFF090B10);
   static const Color fondoSecundario = Color(0xFF10131C);
@@ -12,25 +24,13 @@ class ColoresApp {
   static const Color fondoTarjetaElevada = Color(0xFF1E2433);
   static const Color fondoReproductor = Color(0xFF000000);
 
-  // Acentos cálidos complementarios (Ámbar Dorado + Cobre + Esmeralda)
-  static const Color acentoPrimario = Color(
-    0xFFF59E0B,
-  ); // Ámbar dorado cinematográfico (contraste ~8.9:1 sobre fondo oscuro azulino)
-  static const Color acentoPrimarioOscuro = Color(
-    0xFFD97706,
-  ); // Ámbar cobre profundo para gradientes limpios
-  static const Color acentoSecundario = Color(
-    0xFFFBBF24,
-  ); // Oro luminoso para textos destacados e iconos activos
-  static const Color textoSobreAcento = Color(
-    0xFF090B10,
-  ); // Texto/icono oscuro nítido sobre botones dorados
-  static const Color acentoAmbar = Color(
-    0xFFFBBF24,
-  ); // Dorado cálido para tiempo restante e indicadores de progreso
-  static const Color acentoAzul = Color(
-    0xFFF59E0B,
-  ); // Acento coordinado para colecciones de carpetas e indicadores
+  // Acentos dinámicos según la paleta elegida en Ajustes
+  static Color get acentoPrimario => _paletaActiva.acentoPrimario;
+  static Color get acentoPrimarioOscuro => _paletaActiva.acentoPrimarioOscuro;
+  static Color get acentoSecundario => _paletaActiva.acentoSecundario;
+  static Color get textoSobreAcento => _paletaActiva.textoSobreAcento;
+  static Color get acentoAmbar => _paletaActiva.acentoAmbar;
+  static Color get acentoAzul => _paletaActiva.acentoAzul;
   static const Color acentoVerde = Color(
     0xFF10B981,
   ); // Verde esmeralda moderno para completados
@@ -51,7 +51,7 @@ class ColoresApp {
   ); // Atenuado para badges y metadatos secundarios
 
   // Estados de reproducción
-  static const Color barraProgreso = Color(0xFFF59E0B);
+  static Color get barraProgreso => _paletaActiva.acentoPrimario;
   static const Color barraBuffer = Color(0x66FFFFFF);
   static const Color barraFondo = Color(0x2EFFFFFF);
 
@@ -67,9 +67,7 @@ class ColoresApp {
   static const Color bordeElevado = Color(
     0x26FFFFFF,
   ); // Micro-borde para tarjetas destacadas
-  static const Color bordeAcento = Color(
-    0x5CF59E0B,
-  ); // Borde dorado suave para estados activos y enfoque
+  static Color get bordeAcento => _paletaActiva.bordeAcento;
   static const Color fondoPastillaTiempo = Color(
     0xCC090B10,
   ); // Pastilla oscura semitransparente sobre miniatura

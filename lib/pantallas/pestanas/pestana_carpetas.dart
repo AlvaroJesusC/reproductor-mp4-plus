@@ -409,6 +409,7 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    Theme.of(context);
     return Scaffold(
       backgroundColor: ColoresApp.fondoPrincipal,
       body: Column(
@@ -598,7 +599,7 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
               }
             },
             itemBuilder: (ctx) => [
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'cambiar_raiz',
                 child: Row(
                   children: [
@@ -607,8 +608,8 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
                       color: ColoresApp.acentoPrimario,
                       size: 18,
                     ),
-                    SizedBox(width: 10),
-                    Text('Elegir Carpeta Raíz'),
+                    const SizedBox(width: 10),
+                    const Text('Elegir Carpeta Raíz'),
                   ],
                 ),
               ),
@@ -667,7 +668,7 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
   /// Vista jerárquica con diseño minimalista de colecciones multimedia.
   Widget _construirVistaJerarquicaLazy() {
     if (_estaCargandoDirectorio) {
-      return const Center(
+      return Center(
         child: CircularProgressIndicator(
           valueColor: AlwaysStoppedAnimation<Color>(ColoresApp.acentoPrimario),
         ),

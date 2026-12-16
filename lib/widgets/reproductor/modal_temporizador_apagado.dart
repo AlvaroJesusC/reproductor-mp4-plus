@@ -194,7 +194,7 @@ class _BannerTemporizadorActivo extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.timer_outlined,
             color: ColoresApp.acentoAmbar,
             size: 18,
@@ -205,11 +205,11 @@ class _BannerTemporizadorActivo extends StatelessWidget {
               textoRestante,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 color: ColoresApp.acentoAmbar,
                 fontWeight: FontWeight.bold,
                 fontSize: 12.5,
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),

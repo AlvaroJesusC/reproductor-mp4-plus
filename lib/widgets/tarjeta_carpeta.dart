@@ -246,7 +246,7 @@ class TarjetaCarpeta extends StatelessWidget {
                     }
                   },
                   itemBuilder: (ctx) => [
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'abrir',
                       child: Row(
                         children: [
@@ -255,8 +255,8 @@ class TarjetaCarpeta extends StatelessWidget {
                             color: ColoresApp.acentoSecundario,
                             size: 18,
                           ),
-                          SizedBox(width: 10),
-                          Text('Abrir carpeta'),
+                          const SizedBox(width: 10),
+                          const Text('Abrir carpeta'),
                         ],
                       ),
                     ),

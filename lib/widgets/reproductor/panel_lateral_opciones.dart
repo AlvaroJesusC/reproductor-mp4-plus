@@ -575,11 +575,11 @@ class _SeccionControlesRapidosEnLineaState
                       ),
                       child: Text(
                         '${_velocidad}x ▾',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: ColoresApp.acentoPrimario,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),

@@ -151,7 +151,7 @@ class _CapsulaSaltarCrunchyroll extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 6),
-                const Icon(
+                Icon(
                   Icons.fast_forward_rounded,
                   color: ColoresApp.acentoPrimario,
                   size: 18,

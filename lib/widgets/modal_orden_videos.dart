@@ -185,7 +185,7 @@ final class _OpcionCriterioOrden extends StatelessWidget {
                   ),
                 ),
                 if (seleccionado)
-                  const Icon(
+                  Icon(
                     Icons.check_rounded,
                     color: ColoresApp.acentoPrimario,
                     size: 19,

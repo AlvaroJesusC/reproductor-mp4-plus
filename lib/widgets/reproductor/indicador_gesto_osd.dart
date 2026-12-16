@@ -355,7 +355,7 @@ class _IndicadorGestoOSDState extends State<IndicadorGestoOSD>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
+              Icon(
                 Icons.bookmarks_rounded,
                 color: ColoresApp.acentoPrimario,
                 size: 18,
@@ -464,7 +464,7 @@ class _IndicadorGestoOSDState extends State<IndicadorGestoOSD>
         const SizedBox(height: 6),
         Text(
           textoDiferencia,
-          style: const TextStyle(
+          style: TextStyle(
             color: ColoresApp.acentoAmbar,
             fontSize: 20,
             fontWeight: FontWeight.bold,
@@ -488,7 +488,7 @@ class _IndicadorGestoOSDState extends State<IndicadorGestoOSD>
             child: LinearProgressIndicator(
               value: ratioProgreso,
               backgroundColor: ColoresApp.barraFondo,
-              valueColor: const AlwaysStoppedAnimation<Color>(
+              valueColor: AlwaysStoppedAnimation<Color>(
                 ColoresApp.barraProgreso,
               ),
               minHeight: 5,

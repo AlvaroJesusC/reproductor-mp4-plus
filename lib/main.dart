@@ -6,14 +6,20 @@ import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:media_kit/media_kit.dart';
 import 'constantes/colores_app.dart';
 import 'constantes/temas_app.dart';
+import 'modelos/modelo_paleta_acento.dart';
 import 'pantallas/pantalla_principal.dart';
 import 'servicios/piscina_reproductor.dart';
 import 'servicios/servicio_miniaturas_video.dart';
 import 'servicios/servicio_preferencias.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+
+  // Restaurar la paleta de acento elegida antes del primer frame (cero parpadeo).
+  try {
+    await ServicioPreferencias.obtenerPaletaAcento();
+  } catch (_) {}
 
   // Desbloqueo de la tasa de refresco máxima del hardware (144Hz / 120Hz)
   // sin bloquear el primer fotograma de la aplicación.
@@ -57,17 +63,23 @@ class AplicacionReproductorMP4 extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Reproductor MP4',
-      debugShowCheckedModeBanner: false,
-      theme: TemasApp.temaOscuroCine,
-      // Físicas de scroll elásticas con alta inercia para navegación fluida a 144Hz
-      scrollBehavior: const MaterialScrollBehavior().copyWith(
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-      ),
-      home: const PantallaPrincipal(),
+    return ValueListenableBuilder<PaletaAcentoApp>(
+      valueListenable: ServicioPreferencias.paletaAcentoNotifier,
+      builder: (context, paleta, _) {
+        ColoresApp.establecerPaleta(paleta);
+        return MaterialApp(
+          title: 'Reproductor MP4',
+          debugShowCheckedModeBanner: false,
+          theme: TemasApp.temaOscuroCine,
+          // Físicas de scroll elásticas con alta inercia para navegación fluida a 144Hz
+          scrollBehavior: const MaterialScrollBehavior().copyWith(
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+          ),
+          home: const PantallaPrincipal(),
+        );
+      },
     );
   }
 }

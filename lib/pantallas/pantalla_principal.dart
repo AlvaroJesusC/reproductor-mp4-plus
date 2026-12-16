@@ -495,6 +495,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     if (!_tienePermiso && !_estaCargando) {
       return Scaffold(
         body: Center(
@@ -509,7 +510,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                     color: ColoresApp.acentoPrimario.withValues(alpha: 0.15),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.folder_special_rounded,
                     color: ColoresApp.acentoPrimario,
                     size: 64,
@@ -547,11 +548,11 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.lock_open_rounded,
                     color: ColoresApp.textoSobreAcento,
                   ),
-                  label: const Text(
+                  label: Text(
                     'Conceder Permiso',
                     style: TextStyle(
                       color: ColoresApp.textoSobreAcento,
@@ -595,7 +596,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
               children: [
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
+                    gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
@@ -618,8 +619,8 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                       ),
                     ],
                   ),
-                  child: const Padding(
-                    padding: EdgeInsets.all(7.5),
+                  child: Padding(
+                    padding: const EdgeInsets.all(7.5),
                     child: Icon(
                       Icons.play_arrow_rounded,
                       color: ColoresApp.textoSobreAcento,
@@ -720,8 +721,8 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                               clipBehavior: Clip.antiAlias,
                               child: InkWell(
                                 onTap: _reanudarUltimoVideo,
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
                                     horizontal: 11,
                                     vertical: 6,
                                   ),
@@ -733,8 +734,8 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                                         color: ColoresApp.acentoSecundario,
                                         size: 16,
                                       ),
-                                      SizedBox(width: 4),
-                                      Text(
+                                      const SizedBox(width: 4),
+                                      const Text(
                                         'Reanudar',
                                         style: TextStyle(
                                           color: ColoresApp.textoPrincipal,
@@ -753,8 +754,8 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                     : const SizedBox.shrink(key: ValueKey('sin_reanudar')),
               ),
               if (_estaActualizando)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 14),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: SizedBox.square(
                     dimension: 18,
                     child: CircularProgressIndicator(
@@ -779,7 +780,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
             ],
           ),
           body: _estaCargando
-              ? const Center(
+              ? Center(
                   child: CircularProgressIndicator(
                     valueColor: AlwaysStoppedAnimation<Color>(
                       ColoresApp.acentoPrimario,
@@ -853,7 +854,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
@@ -909,31 +910,31 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                     label: Text('${_videosRecientes.length}'),
                     backgroundColor: ColoresApp.acentoPrimario,
                     textColor: ColoresApp.textoSobreAcento,
-                    child: const Icon(
+                    child: Icon(
                       Icons.home_rounded,
                       color: ColoresApp.acentoSecundario,
                     ),
                   ),
                   label: 'Inicio',
                 ),
-                const NavigationDestination(
-                  icon: Icon(Icons.video_library_outlined),
+                NavigationDestination(
+                  icon: const Icon(Icons.video_library_outlined),
                   selectedIcon: Icon(
                     Icons.video_library_rounded,
                     color: ColoresApp.acentoSecundario,
                   ),
                   label: 'Videos',
                 ),
-                const NavigationDestination(
-                  icon: Icon(Icons.folder_outlined),
+                NavigationDestination(
+                  icon: const Icon(Icons.folder_outlined),
                   selectedIcon: Icon(
                     Icons.folder_rounded,
                     color: ColoresApp.acentoSecundario,
                   ),
                   label: 'Carpetas',
                 ),
-                const NavigationDestination(
-                  icon: Icon(Icons.tune_outlined),
+                NavigationDestination(
+                  icon: const Icon(Icons.tune_outlined),
                   selectedIcon: Icon(
                     Icons.tune_rounded,
                     color: ColoresApp.acentoSecundario,

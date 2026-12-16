@@ -124,6 +124,7 @@ class PestanaRecientesState extends State<PestanaRecientes>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    Theme.of(context);
     final videosRecientes = widget.videosRecientes;
     final alActualizar = widget.alActualizar;
 
@@ -153,7 +154,7 @@ class PestanaRecientesState extends State<PestanaRecientes>
                       width: 1,
                     ),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.movie_filter_outlined,
                     color: ColoresApp.acentoSecundario,
                     size: 36,
@@ -442,7 +443,7 @@ class PestanaRecientesState extends State<PestanaRecientes>
                 width: 56,
                 height: 56,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
@@ -463,7 +464,7 @@ class PestanaRecientesState extends State<PestanaRecientes>
                     ),
                   ],
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.play_arrow_rounded,
                   color: ColoresApp.textoSobreAcento,
                   size: 34,
@@ -499,7 +500,7 @@ class PestanaRecientesState extends State<PestanaRecientes>
                             width: 0.8,
                           ),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
@@ -507,8 +508,8 @@ class PestanaRecientesState extends State<PestanaRecientes>
                               color: ColoresApp.acentoSecundario,
                               size: 11,
                             ),
-                            SizedBox(width: 4),
-                            Text(
+                            const SizedBox(width: 4),
+                            const Text(
                               'CONTINUAR',
                               style: TextStyle(
                                 color: Colors.white,
@@ -525,7 +526,7 @@ class PestanaRecientesState extends State<PestanaRecientes>
                         minutosRestantes > 0
                             ? 'Faltan $minutosRestantes min'
                             : '${video.tiempoGuardadoLegible} / ${video.duracionTotalLegible}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: ColoresApp.acentoAmbar,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -572,7 +573,7 @@ class PestanaRecientesState extends State<PestanaRecientes>
                   child: FractionallySizedBox(
                     widthFactor: porcentaje.clamp(0.0, 1.0),
                     heightFactor: 1.0,
-                    child: const DecoratedBox(
+                    child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: [
@@ -730,7 +731,7 @@ class _PastillaCarpetaHero extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.folder_outlined,
             color: ColoresApp.acentoAmbar,
             size: 12,
@@ -775,15 +776,15 @@ class _BannerSinProgreso extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: ColoresApp.bordeAcento, width: 1),
       ),
-      child: const Row(
+      child: Row(
         children: [
           Icon(
             Icons.play_circle_outline_rounded,
             color: ColoresApp.acentoSecundario,
             size: 26,
           ),
-          SizedBox(width: 12),
-          Expanded(
+          const SizedBox(width: 12),
+          const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -918,7 +919,7 @@ class _TarjetaCarrilHorizontal extends StatelessWidget {
                                   1.0,
                                 ),
                                 heightFactor: 1.0,
-                                child: const ColoredBox(
+                                child: ColoredBox(
                                   color: ColoresApp.acentoPrimario,
                                 ),
                               ),

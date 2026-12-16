@@ -226,7 +226,7 @@ class _FilaCapitulo extends StatelessWidget {
                     SizedBox(
                       width: 24,
                       child: esActual
-                          ? const Icon(
+                          ? Icon(
                               Icons.play_arrow_rounded,
                               color: ColoresApp.acentoPrimario,
                               size: 19,

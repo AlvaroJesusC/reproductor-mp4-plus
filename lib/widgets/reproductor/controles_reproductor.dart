@@ -757,26 +757,26 @@ class ControlesReproductor extends StatelessWidget {
 /// Al estar aislado con su propio ValueListenableBuilder y RepaintBoundary, el avance continuo del tiempo
 /// redibuja únicamente este componente, dejando estáticos todos los botones y degradados.
 class _BarraProgresoAislada extends StatelessWidget {
-  static const SliderThemeData _temaSliderEstandar = SliderThemeData(
+  static SliderThemeData get _temaSliderEstandar => SliderThemeData(
     trackHeight: 3.5,
     activeTrackColor: ColoresApp.barraProgreso,
-    secondaryActiveTrackColor: Color(0x66FFFFFF),
-    inactiveTrackColor: Color(0x33FFFFFF),
+    secondaryActiveTrackColor: const Color(0x66FFFFFF),
+    inactiveTrackColor: const Color(0x33FFFFFF),
     thumbColor: ColoresApp.barraProgreso,
-    thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6.5),
-    overlayColor: Color(0x38FF2A54),
-    overlayShape: RoundSliderOverlayShape(overlayRadius: 14),
+    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.5),
+    overlayColor: ColoresApp.acentoPrimario.withValues(alpha: 0.22),
+    overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
   );
 
-  static const SliderThemeData _temaSliderCompacto = SliderThemeData(
+  static SliderThemeData get _temaSliderCompacto => SliderThemeData(
     trackHeight: 2.6,
     activeTrackColor: ColoresApp.barraProgreso,
-    secondaryActiveTrackColor: Color(0x55FFFFFF),
-    inactiveTrackColor: Color(0x2EFFFFFF),
+    secondaryActiveTrackColor: const Color(0x55FFFFFF),
+    inactiveTrackColor: const Color(0x2EFFFFFF),
     thumbColor: ColoresApp.barraProgreso,
-    thumbShape: RoundSliderThumbShape(enabledThumbRadius: 5.5),
-    overlayColor: Color(0x33FF2A54),
-    overlayShape: RoundSliderOverlayShape(overlayRadius: 12),
+    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5.5),
+    overlayColor: ColoresApp.acentoPrimario.withValues(alpha: 0.20),
+    overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
   );
 
   final ValueNotifier<EstadoProgresoReproductor> estadoProgreso;
@@ -1036,7 +1036,7 @@ class _PastillaCapituloActual extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.bookmarks_rounded,
                             color: ColoresApp.acentoPrimario,
                             size: 12,
@@ -1340,7 +1340,7 @@ class _BotonPlayPauseAislado extends StatelessWidget {
           return SizedBox(
             width: tamano,
             height: tamano,
-            child: const CircularProgressIndicator(
+            child: CircularProgressIndicator(
               strokeWidth: 3.0,
               valueColor: AlwaysStoppedAnimation<Color>(
                 ColoresApp.acentoPrimario,
@@ -1576,7 +1576,7 @@ class _BotonRielLateral extends StatelessWidget {
         children: [
           Icon(icono, color: Colors.white, size: 20),
           if (mostrarIndicadorActivo)
-            const Positioned(
+            Positioned(
               top: 7,
               right: 7,
               child: DecoratedBox(
@@ -1584,7 +1584,7 @@ class _BotonRielLateral extends StatelessWidget {
                   color: ColoresApp.acentoPrimario,
                   shape: BoxShape.circle,
                 ),
-                child: SizedBox(width: 6, height: 6),
+                child: const SizedBox(width: 6, height: 6),
               ),
             ),
         ],

@@ -402,7 +402,7 @@ class _EncabezadoHojaPlaylist extends StatelessWidget {
               color: ColoresApp.acentoPrimario.withValues(alpha: 0.25),
               borderRadius: BorderRadius.circular(6),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.playlist_play_rounded,
               color: ColoresApp.acentoPrimario,
               size: 17,
@@ -788,7 +788,7 @@ class _MiniaturaPlaylist extends StatelessWidget {
                     width: 1.4,
                   ),
                 ),
-                child: const Center(
+                child: Center(
                   child: Icon(
                     Icons.equalizer_rounded,
                     color: ColoresApp.acentoPrimario,
@@ -867,7 +867,7 @@ class _MiniaturaPlaylist extends StatelessWidget {
                 child: LinearProgressIndicator(
                   value: math.max(0.03, porcentaje),
                   backgroundColor: Colors.black54,
-                  valueColor: const AlwaysStoppedAnimation<Color>(
+                  valueColor: AlwaysStoppedAnimation<Color>(
                     ColoresApp.barraProgreso,
                   ),
                   minHeight: 2.5,
@@ -963,11 +963,11 @@ class _EstadoProgresoTexto extends StatelessWidget {
         textoTiempo,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
+        style: TextStyle(
           color: ColoresApp.acentoPrimario,
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          fontFeatures: [FontFeature.tabularFigures()],
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       );
     }
@@ -1001,7 +1001,7 @@ class _EstadoProgresoTexto extends StatelessWidget {
     if (tieneProgreso) {
       return Row(
         children: [
-          const Icon(
+          Icon(
             Icons.play_circle_outline_rounded,
             color: ColoresApp.acentoAmbar,
             size: 12,
@@ -1014,11 +1014,11 @@ class _EstadoProgresoTexto extends StatelessWidget {
                   : '${video.tiempoGuardadoLegible} ($porcentajeEntero%)',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 color: ColoresApp.acentoAmbar,
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),

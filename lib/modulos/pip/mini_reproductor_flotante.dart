@@ -12,6 +12,7 @@ class MiniReproductorFlotante extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final gestor = GestorPipGlobal.instancia;
 
     return RepaintBoundary(
@@ -169,7 +170,7 @@ class MiniReproductorFlotante extends StatelessWidget {
                         value: ratio,
                         minHeight: 2.2,
                         backgroundColor: Colors.white.withValues(alpha: 0.08),
-                        valueColor: const AlwaysStoppedAnimation<Color>(
+                        valueColor: AlwaysStoppedAnimation<Color>(
                           ColoresApp.acentoPrimario,
                         ),
                       );

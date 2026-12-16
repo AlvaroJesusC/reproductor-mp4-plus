@@ -99,7 +99,7 @@ List<PopupMenuEntry<String>> _construirOpcionesMenuVideo({
   required bool tieneProgreso,
 }) {
   return [
-    const PopupMenuItem(
+    PopupMenuItem(
       value: 'reproducir',
       child: Row(
         children: [
@@ -108,8 +108,8 @@ List<PopupMenuEntry<String>> _construirOpcionesMenuVideo({
             color: ColoresApp.acentoPrimario,
             size: 18,
           ),
-          SizedBox(width: 10),
-          Flexible(
+          const SizedBox(width: 10),
+          const Flexible(
             child: Text('Reproducir', overflow: TextOverflow.ellipsis),
           ),
         ],
@@ -175,7 +175,7 @@ List<PopupMenuEntry<String>> _construirOpcionesMenuVideo({
       ),
     ),
     if (tieneProgreso || estaCompletado)
-      const PopupMenuItem(
+      PopupMenuItem(
         value: 'reiniciar',
         child: Row(
           children: [
@@ -184,8 +184,8 @@ List<PopupMenuEntry<String>> _construirOpcionesMenuVideo({
               color: ColoresApp.acentoAmbar,
               size: 18,
             ),
-            SizedBox(width: 10),
-            Flexible(
+            const SizedBox(width: 10),
+            const Flexible(
               child: Text(
                 'Reiniciar progreso',
                 overflow: TextOverflow.ellipsis,
@@ -440,7 +440,7 @@ class TarjetaVideo extends StatelessWidget {
                           else if (tieneProgreso)
                             Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.play_circle_outline_rounded,
                                   color: ColoresApp.acentoAmbar,
                                   size: 13,
@@ -453,11 +453,11 @@ class TarjetaVideo extends StatelessWidget {
                                         : video.tiempoGuardadoLegible,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       color: ColoresApp.acentoAmbar,
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w600,
-                                      fontFeatures: [
+                                      fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
                                     ),

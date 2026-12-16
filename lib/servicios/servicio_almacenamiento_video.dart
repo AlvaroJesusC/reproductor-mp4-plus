@@ -252,10 +252,10 @@ class ServicioAlmacenamientoVideo {
     return (carpetas: conteoCarpetas, videos: conteoVideos);
   }
 
-  /// Escanea el almacenamiento priorizando `MediaStore.Video.Media` en Android
-  /// (una sola consulta SQL nativa en ~20-50 ms que incluye duraciones reales)
-  /// y recurriendo al `Isolate` de disco como respaldo o complemento para
-  /// carpetas personalizadas / archivos no indexados.
+  /// Escanea el almacenamiento ejecutando en paralelo `MediaStore.Video.Media`
+  /// (que aporta duraciones reales al instante sin `MediaMetadataRetriever`) y
+  /// el recorrido en `Isolate` de disco para no omitir jamás archivos `.mkv`,
+  /// `.ts`, `.flv` o recién copiados que Android aún no haya indexado.
   static Future<List<ModeloVideo>> escanearTodosLosVideos() async {
     final datos = await Future.wait<Object?>([
       ServicioPreferencias.obtenerCarpetaRaizPersonalizada(),
@@ -264,31 +264,40 @@ class ServicioAlmacenamientoVideo {
     final rutaPersonalizada = datos[0] as String?;
     final criterio = datos[1] as CriterioOrdenVideos;
 
-    List<ModeloVideo> listaResultado = const [];
+    List<ModeloVideo> listaResultado;
 
     if (Platform.isAndroid) {
-      final desdeMediaStore = await _consultarVideosMediaStore();
-      if (desdeMediaStore.isNotEmpty) {
-        if (rutaPersonalizada != null && rutaPersonalizada.isNotEmpty) {
-          final mapa = <String, ModeloVideo>{
-            for (final v in desdeMediaStore) v.ruta: v,
-          };
-          final extras = await Isolate.run(
-            () => _escanearSoloCarpetaEnIsolate(rutaPersonalizada),
-          );
-          for (final extra in extras) {
-            mapa.putIfAbsent(extra.ruta, () => extra);
-          }
-          listaResultado = mapa.values.toList();
-        } else {
-          listaResultado = desdeMediaStore;
-        }
-        OrdenadorVideos.ordenarVideos(listaResultado, criterio);
-      }
-    }
+      final fuentes = await Future.wait<List<ModeloVideo>>([
+        _consultarVideosMediaStore(),
+        Isolate.run(
+          () => _escanearEnIsolate(
+            rutaPersonalizada: rutaPersonalizada,
+            criterio: criterio,
+          ),
+        ),
+      ]);
+      final desdeMediaStore = fuentes[0];
+      final desdeDisco = fuentes[1];
 
-    // Respaldo completo en Isolate si MediaStore no devolvió resultados o no es Android
-    if (listaResultado.isEmpty) {
+      if (desdeMediaStore.isNotEmpty) {
+        final mapa = <String, ModeloVideo>{
+          for (final v in desdeMediaStore) v.ruta: v,
+        };
+        for (final vDisco in desdeDisco) {
+          final existente = mapa[vDisco.ruta];
+          if (existente == null) {
+            mapa[vDisco.ruta] = vDisco;
+          } else if (existente.duracionTotalMs <= 0 &&
+              vDisco.duracionTotalMs > 0) {
+            existente.duracionTotalMs = vDisco.duracionTotalMs;
+          }
+        }
+        listaResultado = mapa.values.toList();
+        OrdenadorVideos.ordenarVideos(listaResultado, criterio);
+      } else {
+        listaResultado = desdeDisco;
+      }
+    } else {
       listaResultado = await Isolate.run(
         () => _escanearEnIsolate(
           rutaPersonalizada: rutaPersonalizada,
@@ -372,24 +381,6 @@ class ServicioAlmacenamientoVideo {
     } catch (_) {
       return const [];
     }
-  }
-
-  static List<ModeloVideo> _escanearSoloCarpetaEnIsolate(
-    String rutaPersonalizada,
-  ) {
-    final dirPers = Directory(rutaPersonalizada);
-    if (!dirPers.existsSync()) return const [];
-    final rutasVideos = <String>{};
-    final directoriosVisitados = <String>{};
-    _explorarDirectorioSync(
-      dirPers,
-      rutasVideos,
-      directoriosVisitados,
-      profundidadRestante: 5,
-    );
-    return [
-      for (final ruta in rutasVideos) ModeloVideo.desdeArchivo(File(ruta)),
-    ];
   }
 
   /// Ejecuta el escaneo del sistema de archivos y ordenamiento en un Isolate dedicado.

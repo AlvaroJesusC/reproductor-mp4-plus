@@ -179,7 +179,7 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                     color: ColoresApp.acentoPrimario.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.system_update_rounded,
                     color: ColoresApp.acentoPrimario,
                     size: 26,
@@ -313,7 +313,7 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                   onPressed: _descargando ? null : _iniciarActualizacion,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: ColoresApp.acentoPrimario,
-                    foregroundColor: Colors.white,
+                    foregroundColor: ColoresApp.textoSobreAcento,
                     disabledBackgroundColor: ColoresApp.acentoPrimario.withValues(alpha: 0.4),
                     padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                     shape: RoundedRectangleBorder(
@@ -322,12 +322,12 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                     elevation: 0,
                   ),
                   icon: _descargando
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: ColoresApp.textoSobreAcento,
                           ),
                         )
                       : const Icon(Icons.download_rounded, size: 18),
