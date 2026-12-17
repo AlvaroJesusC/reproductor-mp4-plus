@@ -5,11 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../constantes/colores_app.dart';
+import '../../modelos/modelo_aviso_siguiente_video.dart';
 import '../../modelos/modelo_opciones_reproduccion.dart';
 import '../../modelos/modelo_orden_videos.dart';
 import '../../modelos/modelo_paleta_acento.dart';
 import '../../servicios/servicio_preferencias.dart';
 import '../../widgets/dialogo_color_acento.dart';
+import '../../widgets/modal_aviso_siguiente_video.dart';
 
 /// Pestaña dedicada de Ajustes en la barra de navegación inferior.
 /// Centraliza la configuración del reproductor, la biblioteca y las actualizaciones.
@@ -315,6 +317,25 @@ class PestanaAjustesState extends State<PestanaAjustes>
                     unawaited(
                       ServicioPreferencias.guardarCarruselMasVideos(nuevoValor),
                     );
+                  },
+                );
+              },
+            ),
+            const _DivisorAjustes(),
+            ValueListenableBuilder<ConfigAvisoSiguienteVideo>(
+              valueListenable:
+                  ServicioPreferencias.configAvisoSiguienteNotifier,
+              builder: (context, configAviso, _) {
+                return _FilaAccionAjuste(
+                  icono: Icons.next_plan_outlined,
+                  titulo: 'Aviso "A continuación"',
+                  subtitulo: configAviso.activo
+                      ? '${configAviso.posicion.etiqueta} · ${configAviso.etiquetaDuracionTotal} (${configAviso.etiquetaSegundosPorFrame}/frame)'
+                      : 'Desactivado · Toca para configurar la vista previa del siguiente video',
+                  etiquetaValor: configAviso.resumenCorto,
+                  alPresionar: () {
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(ModalAvisoSiguienteVideo.mostrar(context));
                   },
                 );
               },

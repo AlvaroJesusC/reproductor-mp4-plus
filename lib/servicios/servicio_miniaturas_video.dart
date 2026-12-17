@@ -33,6 +33,32 @@ class ServicioMiniaturasVideo {
     return _cacheRutasMemoria[clave];
   }
 
+  /// Extrae un fotograma ligero en RAM para un instante concreto [tiempoMs] sin
+  /// escribir archivos temporales en disco ni saturar los decodificadores nativos.
+  static Future<Uint8List?> extraerFrameEnTiempo(
+    String rutaVideo, {
+    required int tiempoMs,
+    int maxWidth = 280,
+    int quality = 72,
+  }) async {
+    await _adquirirTurno();
+    try {
+      final bytes = await VideoThumbnail.thumbnailData(
+        video: rutaVideo,
+        imageFormat: ImageFormat.JPEG,
+        maxWidth: maxWidth,
+        quality: quality,
+        timeMs: tiempoMs,
+      );
+      if (bytes == null || bytes.isEmpty) return null;
+      return bytes;
+    } catch (_) {
+      return null;
+    } finally {
+      _liberarTurno();
+    }
+  }
+
   static Future<String?> obtenerMiniatura(ModeloVideo video) {
     final clave = _crearClaveCache(video);
     final enMemoria = _cacheRutasMemoria[clave];

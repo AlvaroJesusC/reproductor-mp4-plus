@@ -4,6 +4,7 @@ import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constantes/colores_app.dart';
+import '../modelos/modelo_aviso_siguiente_video.dart';
 import '../modelos/modelo_estilo_subtitulos.dart';
 import '../modelos/modelo_opciones_reproduccion.dart';
 import '../modelos/modelo_orden_videos.dart';
@@ -92,6 +93,7 @@ class ServicioPreferencias {
         EstiloControlesReproductor.estandar;
     ColoresApp.establecerPaleta(PaletaAcentoApp.porDefecto);
     paletaAcentoNotifier.value = PaletaAcentoApp.porDefecto;
+    configAvisoSiguienteNotifier.value = ConfigAvisoSiguienteVideo.porDefecto;
   }
 
   static Future<SharedPreferences> _obtenerInstancia() async {
@@ -939,6 +941,39 @@ class ServicioPreferencias {
     return paleta;
   }
 
+  // ===================== AVISO "A CONTINUACIÓN" (PREVIEW SIGUIENTE VIDEO) =====================
+  static const String _prefClaveConfigAvisoSiguiente =
+      'config_aviso_siguiente_video_v1';
+
+  /// Notificador reactivo de la configuración del mini aviso "A continuación"
+  /// (tiempo antes del final, posición, cantidad de frames aleatorios e intervalo).
+  static final ValueNotifier<ConfigAvisoSiguienteVideo>
+  configAvisoSiguienteNotifier = ValueNotifier<ConfigAvisoSiguienteVideo>(
+    ConfigAvisoSiguienteVideo.porDefecto,
+  );
+
+  /// Guarda la configuración del aviso "A continuación" y actualiza la UI en vivo.
+  static Future<void> guardarConfigAvisoSiguiente(
+    ConfigAvisoSiguienteVideo config,
+  ) async {
+    final norm = config.normalizar();
+    configAvisoSiguienteNotifier.value = norm;
+    final prefs = await _obtenerInstancia();
+    await prefs.setString(_prefClaveConfigAvisoSiguiente, norm.aJson());
+  }
+
+  /// Recupera desde disco la configuración del aviso "A continuación".
+  static Future<ConfigAvisoSiguienteVideo> obtenerConfigAvisoSiguiente() async {
+    final prefs = await _obtenerInstancia();
+    final config = ConfigAvisoSiguienteVideo.desdeJson(
+      prefs.getString(_prefClaveConfigAvisoSiguiente),
+    );
+    if (configAvisoSiguienteNotifier.value != config) {
+      configAvisoSiguienteNotifier.value = config;
+    }
+    return config;
+  }
+
   /// Hidrata en paralelo todas las preferencias reactivas de UI y reproducción.
   static Future<void> cargarPreferenciasAvanzadas() async {
     await Future.wait([
@@ -956,6 +991,7 @@ class ServicioPreferencias {
       obtenerMostrarCapituloEnBarra(),
       obtenerBarraIndiceAlfabetico(),
       obtenerEstiloControlesReproductor(),
+      obtenerConfigAvisoSiguiente(),
     ]);
   }
 }

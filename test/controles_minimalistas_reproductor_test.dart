@@ -162,7 +162,7 @@ void main() {
     }
 
     testWidgets(
-      'modo Minimalista limpia el HUD y reubica controles en PanelLateralOpciones',
+      'modo Minimalista limpia el HUD y organiza PanelLateralOpciones en pestañas Rápido y Más',
       (tester) async {
         tester.view.physicalSize = const Size(840, 390);
         tester.view.devicePixelRatio = 1.0;
@@ -183,6 +183,7 @@ void main() {
         var abrioPlaylist = false;
         var bloqueoActivado = false;
         var favoritoPulsado = false;
+        var siguientePulsado = false;
 
         await ServicioPreferencias.guardarEstiloControlesReproductor(
           EstiloControlesReproductor.minimalista,
@@ -197,6 +198,7 @@ void main() {
             alMostrarPlaylist: () => abrioPlaylist = true,
             alAlternarBloqueo: () => bloqueoActivado = true,
             alAlternarFavorito: () => favoritoPulsado = true,
+            alSiguiente: () => siguientePulsado = true,
           ),
         );
         await tester.pump();
@@ -220,41 +222,62 @@ void main() {
         expect(find.byIcon(Icons.aspect_ratio_rounded), findsNothing);
         expect(find.text('1.5x'), findsNothing);
 
-        // Abrir el panel lateral y verificar que todas las acciones reubicadas están disponibles
+        // Abrir el panel lateral: muestra las 2 pestañas limpias (Rápido / Más)
         await tester.tap(find.byIcon(Icons.more_horiz_rounded));
         await tester.pumpAndSettle();
 
         expect(find.byType(PanelLateralOpciones), findsOneWidget);
-        expect(find.text('Bloquear'), findsOneWidget);
-        expect(find.text('Favorito'), findsOneWidget);
-        expect(find.text('Captura'), findsOneWidget);
-        expect(find.text('Timer'), findsOneWidget);
-        expect(find.text('Mini'), findsOneWidget);
-        expect(find.text('Subtítulos y Audio'), findsOneWidget);
-        expect(find.text('Lista de videos / Episodios'), findsOneWidget);
-        expect(find.text('Ajuste de pantalla'), findsOneWidget);
+        expect(find.text('Rápido'), findsOneWidget);
+        expect(find.text('Más'), findsOneWidget);
 
-        // Favorito funciona en vivo sin cerrar el panel
-        await tester.tap(find.text('Favorito'));
+        // Pestaña Rápido: tira limpia de solo iconos + filas esenciales sin scroll
+        expect(find.byTooltip('Bloquear pantalla'), findsOneWidget);
+        expect(find.byTooltip('Favorito'), findsOneWidget);
+        expect(find.byTooltip('Capturar fotograma HD'), findsOneWidget);
+        expect(find.byTooltip('Temporizador de apagado'), findsOneWidget);
+        expect(find.byTooltip('Minimizar reproductor'), findsOneWidget);
+        expect(find.text('Subtítulos y Audio'), findsOneWidget);
+        expect(find.text('Lista de videos'), findsOneWidget);
+        expect(find.text('Ajuste de pantalla'), findsOneWidget);
+        expect(find.byTooltip('Video anterior'), findsOneWidget);
+        expect(find.byTooltip('Siguiente video'), findsOneWidget);
+
+        // Favorito alterna en vivo sin cerrar el panel
+        await tester.tap(find.byTooltip('Favorito'));
         await tester.pump();
         expect(favoritoPulsado, isTrue);
 
-        // Subtítulos cierra panel y ejecuta callback
+        // Cambiar a la pestaña Más muestra las herramientas secundarias y el estilo
+        await tester.tap(find.text('Más'));
+        await tester.pumpAndSettle();
+        expect(find.text('Estilo de controles'), findsOneWidget);
+        expect(find.text('Fijar en vertical'), findsOneWidget);
+
+        // Volver a Rápido y probar Subtítulos y Audio
+        await tester.tap(find.text('Rápido'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Subtítulos y Audio'));
         await tester.pumpAndSettle();
         expect(abrioPistas, isTrue);
 
-        // Reabrir y probar Bloquear
+        // Reabrir y probar Bloquear desde la tira limpia de iconos
         await tester.tap(find.byIcon(Icons.more_horiz_rounded));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Bloquear'));
+        await tester.tap(find.byTooltip('Bloquear pantalla'));
         await tester.pumpAndSettle();
         expect(bloqueoActivado, isTrue);
 
-        // Reabrir y probar Lista de videos
+        // Reabrir y probar Siguiente video integrado junto a Lista de videos
         await tester.tap(find.byIcon(Icons.more_horiz_rounded));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Lista de videos / Episodios'));
+        await tester.tap(find.byTooltip('Siguiente video'));
+        await tester.pumpAndSettle();
+        expect(siguientePulsado, isTrue);
+
+        // Reabrir y probar abrir Lista de videos
+        await tester.tap(find.byIcon(Icons.more_horiz_rounded));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Lista de videos'));
         await tester.pumpAndSettle();
         expect(abrioPlaylist, isTrue);
         expect(tester.takeException(), isNull);

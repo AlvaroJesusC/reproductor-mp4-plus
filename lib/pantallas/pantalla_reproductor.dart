@@ -11,6 +11,7 @@ import 'package:volume_controller/volume_controller.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../constantes/colores_app.dart';
+import '../modelos/modelo_aviso_siguiente_video.dart';
 import '../modelos/modelo_capitulo_video.dart';
 import '../modelos/modelo_estilo_subtitulos.dart';
 import '../modelos/modelo_opciones_reproduccion.dart';
@@ -26,6 +27,7 @@ import '../servicios/servicio_almacenamiento_video.dart';
 import '../servicios/servicio_duracion_video.dart';
 import '../servicios/servicio_preferencias.dart';
 import '../widgets/dialogo_informacion_video.dart';
+import '../widgets/reproductor/aviso_siguiente_video.dart';
 import '../widgets/reproductor/boton_saltar_capitulo.dart';
 import '../widgets/reproductor/capa_subtitulos_estilizados.dart';
 import '../widgets/reproductor/carrusel_mas_videos_reproductor.dart';
@@ -228,6 +230,11 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   bool _mostrandoCuentaRegresivaAutoplay = false;
   Timer? _temporizadorAutoplay;
   ModeloVideo? _siguienteVideoAutoplay;
+
+  // Mini aviso "A continuación" con frames aleatorios del siguiente video
+  final ValueNotifier<bool> _mostrarAvisoSiguienteNotifier =
+      ValueNotifier<bool>(false);
+  String? _avisoSiguienteMostradoParaRuta;
 
   // Estado de interfaz (aislado en ValueNotifier para evitar setState global al mostrar/ocultar HUD)
   final ValueNotifier<bool> _mostrarControlesNotifier = ValueNotifier<bool>(
@@ -1361,11 +1368,48 @@ class _PantallaReproductorState extends State<PantallaReproductor>
 
   void _actualizarProgreso({int? posicionMs, int? duracionMs, int? bufferMs}) {
     if (!mounted || _estaSaliendo) return;
-    _estadoProgreso.value = _estadoProgreso.value.copiarCon(
+    final siguienteEstado = _estadoProgreso.value.copiarCon(
       posicionMs: posicionMs,
       duracionMs: duracionMs,
       bufferMs: bufferMs,
     );
+    _estadoProgreso.value = siguienteEstado;
+    _evaluarDisparoAvisoSiguiente(
+      siguienteEstado.posicionMs,
+      siguienteEstado.duracionMs,
+    );
+  }
+
+  void _evaluarDisparoAvisoSiguiente(int posicionMs, int duracionMs) {
+    if (!_estaInicializado ||
+        _pantallaBloqueada ||
+        _mostrandoCuentaRegresivaAutoplay ||
+        ServicioPipNativo.estaEnPip ||
+        _indiceActual >= _playlist.length - 1) {
+      if (_mostrarAvisoSiguienteNotifier.value) {
+        _mostrarAvisoSiguienteNotifier.value = false;
+      }
+      return;
+    }
+
+    if (_mostrarAvisoSiguienteNotifier.value) {
+      if (duracionMs > 0 && (duracionMs - posicionMs) <= 6000) {
+        _mostrarAvisoSiguienteNotifier.value = false;
+      }
+      return;
+    }
+
+    if (_avisoSiguienteMostradoParaRuta == _videoActual.ruta) return;
+
+    final config = ServicioPreferencias.configAvisoSiguienteNotifier.value;
+    if (ConfigAvisoSiguienteVideo.debeDispararAviso(
+      posicionMs: posicionMs,
+      duracionMs: duracionMs,
+      config: config,
+    )) {
+      _avisoSiguienteMostradoParaRuta = _videoActual.ruta;
+      _mostrarAvisoSiguienteNotifier.value = true;
+    }
   }
 
   void _actualizarReproduccion({bool? reproduciendo, bool? cargando}) {
@@ -3110,6 +3154,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _siguienteVideoAutoplay = siguiente;
     _segundosRestantesAutoplayNotifier.value = 5;
     _mostrarControles = false;
+    _mostrarAvisoSiguienteNotifier.value = false;
     setState(() {
       _mostrandoCuentaRegresivaAutoplay = true;
     });
@@ -3190,6 +3235,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _capitulosConsultadosTrasDuracion = false;
     _capitulosNotifier.value = const [];
     _capituloSaltarNotifier.value = null;
+    _mostrarAvisoSiguienteNotifier.value = false;
+    _avisoSiguienteMostradoParaRuta = null;
     _pistasConsultadasTrasDuracion = false;
     _temporizadorReintentoPistas?.cancel();
     _temporizadorRefrescoPistasModal?.cancel();
@@ -3830,6 +3877,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _velocidadRapidaDestino.dispose();
     _enRafagaSaltoNotifier.dispose();
     _mostrarControlesNotifier.dispose();
+    _mostrarAvisoSiguienteNotifier.dispose();
     _estadoProgreso.dispose();
     _estadoReproduccion.dispose();
     _segundosRestantesAutoplayNotifier.dispose();
@@ -4268,6 +4316,52 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                         velocidad2xNotifier: _velocidadRapida2xActiva,
                         controlesVisibles: controlesVisibles,
                         alSaltar: _ejecutarSaltoCapituloEspecial,
+                      );
+                    },
+                  ),
+
+                // 3.6 Mini aviso flotante "A continuación" con frames aleatorios del siguiente video
+                if (_estaInicializado &&
+                    !_pantallaBloqueada &&
+                    !_mostrandoCuentaRegresivaAutoplay &&
+                    _indiceActual < _playlist.length - 1)
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _mostrarAvisoSiguienteNotifier,
+                    builder: (context, mostrarAviso, _) {
+                      if (!mostrarAviso) return const SizedBox.shrink();
+                      final siguiente = _playlist[_indiceActual + 1];
+                      return ValueListenableBuilder<ConfigAvisoSiguienteVideo>(
+                        valueListenable:
+                            ServicioPreferencias.configAvisoSiguienteNotifier,
+                        builder: (context, configAviso, _) {
+                          if (!configAviso.activo) {
+                            return const SizedBox.shrink();
+                          }
+                          return ValueListenableBuilder<bool>(
+                            valueListenable: _mostrarControlesNotifier,
+                            builder: (context, controlesVisibles, _) {
+                              return AvisoSiguienteVideo(
+                                key: ValueKey(
+                                  'aviso_${_videoActual.ruta}_${siguiente.ruta}',
+                                ),
+                                siguienteVideo: siguiente,
+                                configuracion: configAviso,
+                                controlesVisibles: controlesVisibles,
+                                esHorizontal: esHorizontal,
+                                alReproducirSiguiente: () {
+                                  _mostrarAvisoSiguienteNotifier.value = false;
+                                  _reproducirSiguienteVideo();
+                                },
+                                alCerrar: () {
+                                  _mostrarAvisoSiguienteNotifier.value = false;
+                                },
+                                alFinalizarCiclo: () {
+                                  _mostrarAvisoSiguienteNotifier.value = false;
+                                },
+                              );
+                            },
+                          );
+                        },
                       );
                     },
                   ),
