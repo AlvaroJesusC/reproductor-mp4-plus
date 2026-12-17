@@ -5,19 +5,23 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.provider.MediaStore
 import android.util.Rational
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 class MainActivity : FlutterActivity() {
     private val CANAL_PIP = "com.example.reproductormp4/pip"
@@ -27,6 +31,8 @@ class MainActivity : FlutterActivity() {
     private var canalMetadatos: MethodChannel? = null
     private var canalSistema: MethodChannel? = null
     private val ejecutorMetadatos: ExecutorService = Executors.newFixedThreadPool(3)
+    private val ejecutorFramesAviso: ExecutorService = Executors.newSingleThreadExecutor()
+    private val generacionFramesAviso = AtomicLong(0L)
     private val manejadorPrincipal = Handler(Looper.getMainLooper())
     private var autoPipHabilitado = false
     private var aspectNumerator = 16
@@ -132,6 +138,45 @@ class MainActivity : FlutterActivity() {
                         result.success(emptyList<Map<String, Any>>())
                     }
                 }
+                "extraerFramesAviso" -> {
+                    val ruta = call.argument<String>("ruta")
+                    val tiemposRaw = call.argument<List<*>>("tiemposMs")
+                    val anchoMax = (call.argument<Int>("anchoMax") ?: 220).coerceIn(120, 320)
+                    val calidad = (call.argument<Int>("calidad") ?: 65).coerceIn(40, 85)
+                    val pausaMs = (call.argument<Int>("pausaEntreFramesMs") ?: 120).coerceIn(0, 500)
+
+                    if (ruta.isNullOrEmpty() || tiemposRaw.isNullOrEmpty() || ejecutorFramesAviso.isShutdown) {
+                        result.success(emptyList<ByteArray>())
+                        return@setMethodCallHandler
+                    }
+                    val tiemposMs = tiemposRaw.mapNotNull { (it as? Number)?.toLong() }
+                    val idGeneracion = generacionFramesAviso.incrementAndGet()
+
+                    try {
+                        ejecutorFramesAviso.execute {
+                            Process.setThreadPriority(Process.THREAD_PRIORITY_LOWEST)
+                            val frames = extraerFramesClaveEnSesionUnica(
+                                ruta = ruta,
+                                tiemposMs = tiemposMs,
+                                anchoMax = anchoMax,
+                                calidad = calidad,
+                                pausaMs = pausaMs.toLong(),
+                                idGeneracion = idGeneracion
+                            )
+                            manejadorPrincipal.post {
+                                try {
+                                    result.success(frames)
+                                } catch (_: Exception) {}
+                            }
+                        }
+                    } catch (_: Exception) {
+                        result.success(emptyList<ByteArray>())
+                    }
+                }
+                "cancelarExtraccionFramesAviso" -> {
+                    generacionFramesAviso.incrementAndGet()
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -227,6 +272,87 @@ class MainActivity : FlutterActivity() {
         return resultado
     }
 
+    /**
+     * Extrae varios fotogramas clave (OPTION_CLOSEST_SYNC) abriendo una sola sesión de
+     * MediaMetadataRetriever en prioridad THREAD_PRIORITY_LOWEST, escalados directamente
+     * a baja resolución para no competir con el decodificador hardware de libmpv.
+     */
+    private fun extraerFramesClaveEnSesionUnica(
+        ruta: String,
+        tiemposMs: List<Long>,
+        anchoMax: Int,
+        calidad: Int,
+        pausaMs: Long,
+        idGeneracion: Long
+    ): List<ByteArray> {
+        val resultado = ArrayList<ByteArray>(tiemposMs.size)
+        val altoMax = ((anchoMax * 9) / 16).coerceAtLeast(90)
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(ruta)
+            for (i in tiemposMs.indices) {
+                if (generacionFramesAviso.get() != idGeneracion || Thread.currentThread().isInterrupted) {
+                    break
+                }
+                val tiempoUs = tiemposMs[i].coerceAtLeast(0L) * 1000L
+                var bitmap: Bitmap? = null
+                try {
+                    bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                        retriever.getScaledFrameAtTime(
+                            tiempoUs,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            anchoMax,
+                            altoMax
+                        )
+                    } else {
+                        val crudo = retriever.getFrameAtTime(
+                            tiempoUs,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                        )
+                        if (crudo != null && crudo.width > anchoMax) {
+                            val escala = anchoMax.toFloat() / crudo.width.toFloat()
+                            val altoEsc = (crudo.height * escala).toInt().coerceAtLeast(1)
+                            val escalado = Bitmap.createScaledBitmap(crudo, anchoMax, altoEsc, true)
+                            if (escalado !== crudo) crudo.recycle()
+                            escalado
+                        } else {
+                            crudo
+                        }
+                    }
+                    if (bitmap != null) {
+                        val salida = ByteArrayOutputStream(8192)
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, calidad, salida)
+                        val bytes = salida.toByteArray()
+                        if (bytes.isNotEmpty()) {
+                            resultado.add(bytes)
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Continuar con el siguiente fotograma si alguno falla
+                } finally {
+                    try {
+                        bitmap?.recycle()
+                    } catch (_: Exception) {}
+                }
+
+                if (pausaMs > 0L && i + 1 < tiemposMs.size) {
+                    try {
+                        Thread.sleep(pausaMs)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            return resultado
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Exception) {}
+        }
+        return resultado
+    }
+
     private fun extraerDuracionMs(ruta: String): Long {
         val retriever = MediaMetadataRetriever()
         return try {
@@ -318,7 +444,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        generacionFramesAviso.incrementAndGet()
         ejecutorMetadatos.shutdownNow()
+        ejecutorFramesAviso.shutdownNow()
         super.onDestroy()
     }
 }

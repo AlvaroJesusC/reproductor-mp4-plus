@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
@@ -12,6 +12,9 @@ import '../modelos/modelo_video.dart';
 /// Genera miniaturas optimizadas bajo demanda y conserva el índice en RAM para
 /// consultas O(1) sin jamás ejecutar `File.existsSync()` en el hilo de UI.
 class ServicioMiniaturasVideo {
+  static const MethodChannel _canalMetadatos = MethodChannel(
+    'com.example.reproductormp4/metadatos',
+  );
   // Máximo 2 decodificadores nativos simultáneos para no competir con el hilo
   // de renderizado a 120/144 Hz durante el scroll rápido.
   static const int _maximoTrabajosSimultaneos = 2;
@@ -33,13 +36,74 @@ class ServicioMiniaturasVideo {
     return _cacheRutasMemoria[clave];
   }
 
+  /// Extrae un lote de fotogramas clave (OPTION_CLOSEST_SYNC) en una sola sesión
+  /// nativa de prioridad mínima (`THREAD_PRIORITY_LOWEST`) con pausa entre frames
+  /// para no competir jamás con el decodificador hardware de libmpv.
+  static Future<List<Uint8List>> extraerFramesLoteParaAviso(
+    String rutaVideo, {
+    required List<int> tiemposMs,
+    int anchoMax = 220,
+    int calidad = 65,
+    int pausaEntreFramesMs = 120,
+  }) async {
+    if (rutaVideo.isEmpty || tiemposMs.isEmpty) return const <Uint8List>[];
+
+    if (Platform.isAndroid) {
+      try {
+        final respuesta = await _canalMetadatos.invokeMethod<List<dynamic>>(
+          'extraerFramesAviso',
+          <String, Object>{
+            'ruta': rutaVideo,
+            'tiemposMs': tiemposMs,
+            'anchoMax': anchoMax,
+            'calidad': calidad,
+            'pausaEntreFramesMs': pausaEntreFramesMs,
+          },
+        );
+        if (respuesta != null && respuesta.isNotEmpty) {
+          return respuesta
+              .whereType<Uint8List>()
+              .where((b) => b.isNotEmpty)
+              .toList(growable: false);
+        }
+      } catch (_) {
+        // Fallback silencioso a extracción individual si el canal nativo no responde
+      }
+    }
+
+    final resultado = <Uint8List>[];
+    for (var i = 0; i < tiemposMs.length; i++) {
+      final bytes = await extraerFrameEnTiempo(
+        rutaVideo,
+        tiempoMs: tiemposMs[i],
+        maxWidth: anchoMax,
+        quality: calidad,
+      );
+      if (bytes != null && bytes.isNotEmpty) {
+        resultado.add(bytes);
+      }
+      if (pausaEntreFramesMs > 0 && i + 1 < tiemposMs.length) {
+        await Future<void>.delayed(Duration(milliseconds: pausaEntreFramesMs));
+      }
+    }
+    return resultado;
+  }
+
+  /// Cancela de inmediato cualquier extracción nativa de frames en curso.
+  static Future<void> cancelarExtraccionFramesAviso() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _canalMetadatos.invokeMethod<bool>('cancelarExtraccionFramesAviso');
+    } catch (_) {}
+  }
+
   /// Extrae un fotograma ligero en RAM para un instante concreto [tiempoMs] sin
   /// escribir archivos temporales en disco ni saturar los decodificadores nativos.
   static Future<Uint8List?> extraerFrameEnTiempo(
     String rutaVideo, {
     required int tiempoMs,
-    int maxWidth = 280,
-    int quality = 72,
+    int maxWidth = 220,
+    int quality = 65,
   }) async {
     await _adquirirTurno();
     try {

@@ -8,7 +8,8 @@ import '../../modelos/modelo_video.dart';
 /// Indicador flotante en pantalla (OSD) translúcido y no invasivo.
 /// - Brillo / Modo Noche: Cápsula vertical animada en el lateral derecho (anti-obstrucción de mano).
 /// - Volumen: Cápsula vertical animada en el lateral izquierdo (anti-obstrucción de mano).
-/// - Búsqueda de tiempo (Seek): Centro con fondo translúcido sutil.
+/// - Salto rápido (+10s / -10s): Pastilla minimalista en el tercio derecho/izquierdo sin tapar el centro.
+/// - Arrastre horizontal (Seek): Pastilla compacta superior central con tiempo objetivo.
 class IndicadorGestoOSD extends StatefulWidget {
   final TipoGestoOSD tipoGesto;
   final double
@@ -16,6 +17,7 @@ class IndicadorGestoOSD extends StatefulWidget {
   final int diferenciaSegundos; // Para seek (+15s, -10s, +90s)
   final int posicionObjetivoMs; // Tiempo resultante
   final int duracionTotalMs;
+  final bool esSaltoRapido;
   final double porcentajeZoom;
   final String tituloCapitulo;
   final int indiceCapitulo;
@@ -54,6 +56,7 @@ class IndicadorGestoOSD extends StatefulWidget {
     this.diferenciaSegundos = 0,
     this.posicionObjetivoMs = 0,
     this.duracionTotalMs = 0,
+    this.esSaltoRapido = false,
     this.porcentajeZoom = 1.0,
     this.tituloCapitulo = '',
     this.indiceCapitulo = 0,
@@ -288,26 +291,15 @@ class _IndicadorGestoOSDState extends State<IndicadorGestoOSD>
   Widget _construirOtroOSD(BuildContext context) {
     switch (widget.tipoGesto) {
       case TipoGestoOSD.posicionTiempo:
-        return Center(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.38),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.15),
-                width: 1.0,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.25),
-                  blurRadius: 14,
-                  spreadRadius: 1,
-                ),
-              ],
-            ),
-            child: _construirContenidoTiempo(),
-          ),
+        if (widget.esSaltoRapido) {
+          return _PastillaSaltoRapidoMinimalista(
+            diferenciaSegundos: widget.diferenciaSegundos,
+          );
+        }
+        return _PastillaArrastreTiempoMinimalista(
+          diferenciaSegundos: widget.diferenciaSegundos,
+          posicionObjetivoMs: widget.posicionObjetivoMs,
+          duracionTotalMs: widget.duracionTotalMs,
         );
 
       case TipoGestoOSD.zoom:
@@ -432,70 +424,206 @@ class _IndicadorGestoOSDState extends State<IndicadorGestoOSD>
       ),
     );
   }
+}
 
-  /// Contenido de Búsqueda de Tiempo (Seek).
-  Widget _construirContenidoTiempo() {
-    final esAdelantar = widget.diferenciaSegundos >= 0;
-    final signo = esAdelantar ? '+' : '-';
-    final segAbs = widget.diferenciaSegundos.abs();
-    final minutos = segAbs ~/ 60;
-    final segundos = segAbs % 60;
+String _formatearDeltaSaltoOSD(int diferenciaSegundos) {
+  final esAdelantar = diferenciaSegundos >= 0;
+  final signo = esAdelantar ? '+' : '-';
+  final segAbs = diferenciaSegundos.abs();
+  final minutos = segAbs ~/ 60;
+  final segundos = segAbs % 60;
+  if (minutos > 0) {
+    return '$signo${minutos}m ${segundos.toString().padLeft(2, '0')}s';
+  }
+  return '$signo${segundos}s';
+}
 
-    final String textoDiferencia;
-    if (minutos > 0) {
-      textoDiferencia =
-          '$signo${minutos}m ${segundos.toString().padLeft(2, '0')}s';
-    } else {
-      textoDiferencia = '$signo${segundos}s';
+/// Pastilla ultra-minimalista lateral para saltos rápidos (+10s, +20s, +30s / -10s...).
+/// Se ubica en el tercio derecho (adelantar) o izquierdo (retroceder) dejando el
+/// centro del video completamente libre, con micro-pulso ligero por GPU en cada toque.
+class _PastillaSaltoRapidoMinimalista extends StatefulWidget {
+  final int diferenciaSegundos;
+
+  const _PastillaSaltoRapidoMinimalista({required this.diferenciaSegundos});
+
+  @override
+  State<_PastillaSaltoRapidoMinimalista> createState() =>
+      _PastillaSaltoRapidoMinimalistaState();
+}
+
+class _PastillaSaltoRapidoMinimalistaState
+    extends State<_PastillaSaltoRapidoMinimalista>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulso;
+  late final Animation<double> _escala;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulso = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 120),
+    );
+    _escala = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0.94, end: 1.06),
+        weight: 45,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 1.06, end: 1.0),
+        weight: 55,
+      ),
+    ]).animate(CurvedAnimation(parent: _pulso, curve: Curves.easeOutCubic));
+    unawaited(_pulso.forward());
+  }
+
+  @override
+  void didUpdateWidget(covariant _PastillaSaltoRapidoMinimalista oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.diferenciaSegundos != widget.diferenciaSegundos) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _pulso.value = 1.0;
+      } else {
+        unawaited(_pulso.forward(from: 0.0));
+      }
     }
+  }
 
-    final ratioProgreso = widget.duracionTotalMs > 0
-        ? (widget.posicionObjetivoMs / widget.duracionTotalMs).clamp(0.0, 1.0)
-        : 0.0;
+  @override
+  void dispose() {
+    _pulso.dispose();
+    super.dispose();
+  }
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          esAdelantar ? Icons.fast_forward_rounded : Icons.fast_rewind_rounded,
-          color: ColoresApp.acentoAmbar,
-          size: 40,
+  @override
+  Widget build(BuildContext context) {
+    final esAdelantar = widget.diferenciaSegundos >= 0;
+    final textoDelta = _formatearDeltaSaltoOSD(widget.diferenciaSegundos);
+    final sinAnimacion = MediaQuery.disableAnimationsOf(context);
+    final acento = ColoresApp.acentoPrimario;
+
+    final pastilla = DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0x960A0D14),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.14),
+          width: 0.9,
         ),
-        const SizedBox(height: 6),
-        Text(
-          textoDiferencia,
-          style: TextStyle(
-            color: ColoresApp.acentoAmbar,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.5,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '${ModeloVideo.formatearTiempo(widget.posicionObjetivoMs)} / ${ModeloVideo.formatearTiempo(widget.duracionTotalMs)}',
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          width: 150,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: ratioProgreso,
-              backgroundColor: ColoresApp.barraFondo,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                ColoresApp.barraProgreso,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!esAdelantar) ...[
+              Icon(Icons.fast_rewind_rounded, color: acento, size: 18),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              textoDelta,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+                fontFeatures: [FontFeature.tabularFigures()],
               ),
-              minHeight: 5,
+            ),
+            if (esAdelantar) ...[
+              const SizedBox(width: 5),
+              Icon(Icons.fast_forward_rounded, color: acento, size: 18),
+            ],
+          ],
+        ),
+      ),
+    );
+
+    return Align(
+      alignment: esAdelantar
+          ? const Alignment(0.58, 0.0)
+          : const Alignment(-0.58, 0.0),
+      child: sinAnimacion
+          ? pastilla
+          : ScaleTransition(scale: _escala, child: pastilla),
+    );
+  }
+}
+
+/// Pastilla compacta superior para arrastre horizontal (scrubbing con dedo)
+/// que deja el centro de la imagen despejado.
+class _PastillaArrastreTiempoMinimalista extends StatelessWidget {
+  final int diferenciaSegundos;
+  final int posicionObjetivoMs;
+  final int duracionTotalMs;
+
+  const _PastillaArrastreTiempoMinimalista({
+    required this.diferenciaSegundos,
+    required this.posicionObjetivoMs,
+    required this.duracionTotalMs,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final insets = MediaQuery.paddingOf(context);
+    final esAdelantar = diferenciaSegundos >= 0;
+    final textoDelta = _formatearDeltaSaltoOSD(diferenciaSegundos);
+    final tiempoActual = ModeloVideo.formatearTiempo(posicionObjetivoMs);
+    final tiempoTotal = ModeloVideo.formatearTiempo(duracionTotalMs);
+
+    return Align(
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: EdgeInsets.only(top: insets.top + 24, left: 20, right: 20),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0xB80A0D14),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.14),
+              width: 0.9,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  esAdelantar
+                      ? Icons.fast_forward_rounded
+                      : Icons.fast_rewind_rounded,
+                  color: ColoresApp.acentoPrimario,
+                  size: 17,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  textoDelta,
+                  style: TextStyle(
+                    color: ColoresApp.acentoPrimario,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const Text(
+                  ' · ',
+                  style: TextStyle(color: Colors.white54, fontSize: 12.5),
+                ),
+                Text(
+                  '$tiempoActual / $tiempoTotal',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }

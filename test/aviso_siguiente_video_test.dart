@@ -338,5 +338,61 @@ void main() {
       expect(cerrado, isTrue);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'usa framesPrecargados directamente sin invocar extracción en vivo',
+      (tester) async {
+        tester.view.physicalSize = const Size(840, 390);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        var llamadasExtractor = 0;
+        var cicloFinalizado = false;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: TemasApp.temaOscuroCine,
+            home: Scaffold(
+              backgroundColor: Colors.black,
+              body: Stack(
+                children: [
+                  AvisoSiguienteVideo(
+                    siguienteVideo: _videoEjemplo(),
+                    configuracion: const ConfigAvisoSiguienteVideo(
+                      cantidadFrames: 4,
+                      segundosPorFrame: 0.5,
+                    ),
+                    controlesVisibles: false,
+                    esHorizontal: true,
+                    framesPrecargados: List<Uint8List>.filled(
+                      4,
+                      _pngMinimoValido,
+                    ),
+                    extractorFrame: (_, _) async {
+                      llamadasExtractor++;
+                      return _pngMinimoValido;
+                    },
+                    alReproducirSiguiente: () {},
+                    alCerrar: () {},
+                    alFinalizarCiclo: () => cicloFinalizado = true,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(llamadasExtractor, 0);
+        expect(find.text('1/4'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 1600));
+        expect(find.text('4/4'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 2600));
+        await tester.pumpAndSettle();
+        expect(cicloFinalizado, isTrue);
+        expect(llamadasExtractor, 0);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

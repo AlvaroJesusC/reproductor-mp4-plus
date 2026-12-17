@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -25,6 +26,7 @@ import '../servicios/logica_reanudacion_video.dart';
 import '../servicios/piscina_reproductor.dart';
 import '../servicios/servicio_almacenamiento_video.dart';
 import '../servicios/servicio_duracion_video.dart';
+import '../servicios/servicio_miniaturas_video.dart';
 import '../servicios/servicio_preferencias.dart';
 import '../widgets/dialogo_informacion_video.dart';
 import '../widgets/reproductor/aviso_siguiente_video.dart';
@@ -235,6 +237,9 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   final ValueNotifier<bool> _mostrarAvisoSiguienteNotifier =
       ValueNotifier<bool>(false);
   String? _avisoSiguienteMostradoParaRuta;
+  String? _avisoSiguientePrecargadoParaRuta;
+  List<Uint8List>? _framesPrecargadosAvisoSiguiente;
+  bool _precargandoFramesAviso = false;
 
   // Estado de interfaz (aislado en ValueNotifier para evitar setState global al mostrar/ocultar HUD)
   final ValueNotifier<bool> _mostrarControlesNotifier = ValueNotifier<bool>(
@@ -324,8 +329,11 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   static const Duration _debounceRafagaSalto = Duration(milliseconds: 80);
   bool _arrastrandoScrubber = false;
   DateTime _ultimoFastSeekTimestamp = DateTime.fromMillisecondsSinceEpoch(0);
-  final AcumuladorSaltoRapido _acumuladorSalto = AcumuladorSaltoRapido();
+  final AcumuladorSaltoRapido _acumuladorSalto = AcumuladorSaltoRapido(
+    ventanaAcumulacion: const Duration(milliseconds: 1150),
+  );
   final ValueNotifier<bool> _enRafagaSaltoNotifier = ValueNotifier<bool>(false);
+  bool _osdSeekEsSaltoRapido = false;
   bool _seekEnVuelo = false;
   int? _seekPendienteMs;
   bool _seekPendienteExacto = false;
@@ -665,6 +673,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
           }
         }
         _actualizarCapituloSaltar(posMs, durMs);
+        _evaluarDisparoAvisoSiguiente(posMs, durMs);
 
         // Throttling de disco cada 5s
         final ahora = DateTime.now().millisecondsSinceEpoch;
@@ -1402,14 +1411,79 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     if (_avisoSiguienteMostradoParaRuta == _videoActual.ruta) return;
 
     final config = ServicioPreferencias.configAvisoSiguienteNotifier.value;
-    if (ConfigAvisoSiguienteVideo.debeDispararAviso(
+    if (!config.activo || duracionMs <= 15000 || posicionMs < 2000) return;
+
+    final restanteMs = duracionMs - posicionMs;
+    if (restanteMs <= 6000) return;
+
+    final umbralEfectivoMs = math.min(
+      config.segundosAntesDelFinal * 1000,
+      (duracionMs * 0.35).round(),
+    );
+
+    final debeDispararAhora = ConfigAvisoSiguienteVideo.debeDispararAviso(
       posicionMs: posicionMs,
       duracionMs: duracionMs,
       config: config,
-    )) {
+    );
+
+    if (debeDispararAhora) {
       _avisoSiguienteMostradoParaRuta = _videoActual.ruta;
       _mostrarAvisoSiguienteNotifier.value = true;
+      return;
     }
+
+    // Pre-cargar frames en segundo plano 20 s antes del aviso para que no haya
+    // ninguna decodificación VPU/MediaCodec mientras la tarjeta está en pantalla.
+    if (!_precargandoFramesAviso &&
+        _avisoSiguientePrecargadoParaRuta != _videoActual.ruta &&
+        restanteMs <= umbralEfectivoMs + 20000) {
+      unawaited(
+        _precargarFramesAvisoSiguiente(_playlist[_indiceActual + 1], config),
+      );
+    }
+  }
+
+  Future<void> _precargarFramesAvisoSiguiente(
+    ModeloVideo siguienteVideo,
+    ConfigAvisoSiguienteVideo config,
+  ) async {
+    final rutaVideoActual = _videoActual.ruta;
+    _precargandoFramesAviso = true;
+    _avisoSiguientePrecargadoParaRuta = rutaVideoActual;
+    _framesPrecargadosAvisoSiguiente = null;
+
+    try {
+      final timestamps = ConfigAvisoSiguienteVideo.generarTimestampsAleatorios(
+        duracionMs: siguienteVideo.duracionTotalMs,
+        cantidad: config.cantidadFrames,
+      );
+      final lote = await ServicioMiniaturasVideo.extraerFramesLoteParaAviso(
+        siguienteVideo.ruta,
+        tiemposMs: timestamps,
+        anchoMax: 220,
+        calidad: 65,
+        pausaEntreFramesMs: 120,
+      );
+      if (!mounted ||
+          _estaSaliendo ||
+          _videoActual.ruta != rutaVideoActual ||
+          lote.isEmpty) {
+        return;
+      }
+      _framesPrecargadosAvisoSiguiente = lote;
+    } finally {
+      _precargandoFramesAviso = false;
+    }
+  }
+
+  void _limpiarEstadoAvisoSiguiente() {
+    _mostrarAvisoSiguienteNotifier.value = false;
+    _avisoSiguienteMostradoParaRuta = null;
+    _avisoSiguientePrecargadoParaRuta = null;
+    _framesPrecargadosAvisoSiguiente = null;
+    _precargandoFramesAviso = false;
+    unawaited(ServicioMiniaturasVideo.cancelarExtraccionFramesAviso());
   }
 
   void _actualizarReproduccion({bool? reproduciendo, bool? cargando}) {
@@ -3235,8 +3309,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _capitulosConsultadosTrasDuracion = false;
     _capitulosNotifier.value = const [];
     _capituloSaltarNotifier.value = null;
-    _mostrarAvisoSiguienteNotifier.value = false;
-    _avisoSiguienteMostradoParaRuta = null;
+    _limpiarEstadoAvisoSiguiente();
     _pistasConsultadasTrasDuracion = false;
     _temporizadorReintentoPistas?.cancel();
     _temporizadorRefrescoPistasModal?.cancel();
@@ -3682,6 +3755,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
           .clamp(0, duracionTotalMs);
 
       _tipoGestoActual = TipoGestoOSD.posicionTiempo;
+      _osdSeekEsSaltoRapido = false;
       _actualizarProgreso(posicionMs: _posicionSeekArrastreMs);
       _notificarCambioOSD();
       _ejecutarFastSeek(Duration(milliseconds: _posicionSeekArrastreMs));
@@ -3774,17 +3848,21 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   void _mostrarOSDSeek(int seg, int posObjetivoMs) {
     _temporizadorOcultarOSD?.cancel();
     _tipoGestoActual = TipoGestoOSD.posicionTiempo;
+    _osdSeekEsSaltoRapido = true;
     _diferenciaSeekSegundos = seg;
     _posicionSeekArrastreMs = posObjetivoMs;
     _notificarCambioOSD();
-    _programarOcultarOSD();
+    _programarOcultarOSD(duracion: _acumuladorSalto.ventanaAcumulacion);
   }
 
-  void _programarOcultarOSD() {
+  void _programarOcultarOSD({
+    Duration duracion = const Duration(milliseconds: 1200),
+  }) {
     _temporizadorOcultarOSD?.cancel();
-    _temporizadorOcultarOSD = Timer(const Duration(milliseconds: 1200), () {
+    _temporizadorOcultarOSD = Timer(duracion, () {
       if (mounted && !_estaSaliendo) {
         _tipoGestoActual = TipoGestoOSD.ninguno;
+        _osdSeekEsSaltoRapido = false;
         _notificarCambioOSD();
       }
     });
@@ -3877,6 +3955,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _velocidadRapidaDestino.dispose();
     _enRafagaSaltoNotifier.dispose();
     _mostrarControlesNotifier.dispose();
+    _framesPrecargadosAvisoSiguiente = null;
+    unawaited(ServicioMiniaturasVideo.cancelarExtraccionFramesAviso());
     _mostrarAvisoSiguienteNotifier.dispose();
     _estadoProgreso.dispose();
     _estadoReproduccion.dispose();
@@ -4064,7 +4144,9 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                           _alHacerDobleToque(detalle, constraints);
                         }
                       },
-                onDoubleTapCancel: () => _ultimoDetalleDobleToque = null,
+                onDoubleTapCancel: enRafagaSalto
+                    ? null
+                    : () => _ultimoDetalleDobleToque = null,
                 onScaleStart: (details) =>
                     _alIniciarEscala(details, constraints),
                 onScaleUpdate: (details) =>
@@ -4179,6 +4261,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                         diferenciaSegundos: _diferenciaSeekSegundos,
                         posicionObjetivoMs: _posicionSeekArrastreMs,
                         duracionTotalMs: _videoActual.duracionTotalMs,
+                        esSaltoRapido: _osdSeekEsSaltoRapido,
                         porcentajeZoom: _nivelZoomNotifier.value,
                         tituloCapitulo: _tituloCapituloOSD,
                         indiceCapitulo: _indiceCapituloOSD,
@@ -4348,15 +4431,20 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                                 configuracion: configAviso,
                                 controlesVisibles: controlesVisibles,
                                 esHorizontal: esHorizontal,
+                                framesPrecargados:
+                                    _framesPrecargadosAvisoSiguiente,
                                 alReproducirSiguiente: () {
                                   _mostrarAvisoSiguienteNotifier.value = false;
+                                  _framesPrecargadosAvisoSiguiente = null;
                                   _reproducirSiguienteVideo();
                                 },
                                 alCerrar: () {
                                   _mostrarAvisoSiguienteNotifier.value = false;
+                                  _framesPrecargadosAvisoSiguiente = null;
                                 },
                                 alFinalizarCiclo: () {
                                   _mostrarAvisoSiguienteNotifier.value = false;
+                                  _framesPrecargadosAvisoSiguiente = null;
                                 },
                               );
                             },
