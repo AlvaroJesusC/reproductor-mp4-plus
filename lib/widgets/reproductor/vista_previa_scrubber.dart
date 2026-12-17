@@ -87,7 +87,6 @@ class EstadoVistaPreviaScrubber {
 /// decodificador hardware del reproductor principal y mantener 144Hz fluidos.
 class ControladorVistaPreviaScrubber {
   static const int _throttleSeekMs = 70;
-  static const int _delayPrecalentamientoMs = 600;
   static const double _umbralActivarFinoPx = 38.0;
   static const double _umbralDesactivarFinoPx = 20.0;
 
@@ -98,7 +97,6 @@ class ControladorVistaPreviaScrubber {
 
   Player? _reproductorPreview;
   StreamSubscription<int?>? _subscripcionAncho;
-  Timer? _temporizadorPrecalentamiento;
   Timer? _temporizadorSeekFinal;
 
   String? _rutaVideoActual;
@@ -115,30 +113,20 @@ class ControladorVistaPreviaScrubber {
   int _ultimoSeekMsTimestamp = 0;
   int _ultimoObjetivoSeekMs = -1;
 
-  /// Prepara el controlador para un video nuevo tras abrir el reproductor principal.
-  /// El calentamiento se difiere brevemente para no sumar latencia al arranque.
+  /// Registra el video actual sin lanzar una segunda instancia de libmpv en el arranque.
+  /// El motor secundario de vista previa se abre bajo demanda solo al tocar el scrubber,
+  /// evitando competir por CPU, RAM e I/O durante los primeros segundos de reproducción.
   void prepararParaVideo(String rutaVideo, {int duracionInicialMs = 0}) {
     if (_desechado) return;
-    _temporizadorPrecalentamiento?.cancel();
     _temporizadorSeekFinal?.cancel();
     _rutaVideoActual = rutaVideo;
 
-    final mismoArchivo = _rutaAbiertaEnMotor == rutaVideo && _reproductorPreview != null;
+    final mismoArchivo =
+        _rutaAbiertaEnMotor == rutaVideo && _reproductorPreview != null;
     estado.value = EstadoVistaPreviaScrubber(
       visible: false,
       duracionMs: duracionInicialMs,
       motorListo: mismoArchivo && estado.value.motorListo,
-    );
-
-    if (mismoArchivo) return;
-
-    _temporizadorPrecalentamiento = Timer(
-      const Duration(milliseconds: _delayPrecalentamientoMs),
-      () {
-        if (!_desechado && _rutaVideoActual == rutaVideo) {
-          unawaited(_asegurarMotorYAbrir(rutaVideo));
-        }
-      },
     );
   }
 
@@ -198,7 +186,6 @@ class ControladorVistaPreviaScrubber {
   /// Inicia el arrastre de la barra de progreso mostrando la burbuja de vista previa.
   void alIniciarArrastre(double ratioSliderCrudo, int duracionMs) {
     if (_desechado) return;
-    _temporizadorPrecalentamiento?.cancel();
     _temporizadorSeekFinal?.cancel();
 
     _arrastrando = true;
@@ -408,7 +395,6 @@ class ControladorVistaPreviaScrubber {
 
   /// Libera el decodificador secundario de inmediato (ej. al minimizar a PiP).
   void liberarRecursos() {
-    _temporizadorPrecalentamiento?.cancel();
     _temporizadorSeekFinal?.cancel();
     _subscripcionAncho?.cancel();
     _subscripcionAncho = null;

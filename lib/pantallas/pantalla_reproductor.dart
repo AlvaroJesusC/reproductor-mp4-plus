@@ -313,6 +313,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   double _intensidadModoNocheActual = 0.0;
   int _idTransicionModoNoche = 0;
   bool _cadenaModoNocheDisponible = true;
+  bool _cadenaModoNocheMontada = false;
 
   // Búsqueda precisa por deslizamiento horizontal (Seek Gesture)
   double _posicionInicialTouchX = 0.0;
@@ -323,10 +324,10 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   int _indiceCapituloOSD = 0;
   Timer? _temporizadorOcultarOSD;
 
-  // Fast-Seeking por Keyframes en arrastre y saltos exactos:
-  // el primer toque se despacha en 0 ms; solo toques consecutivos en ráfaga
-  // coalescen con esta micro-ventana para no saturar MediaCodec.
-  static const Duration _debounceRafagaSalto = Duration(milliseconds: 80);
+  // Fast-Seeking por Keyframes instantáneo (~20-50 ms) en ±10s y arrastre:
+  // el primer toque se despacha en 0 ms; toques consecutivos coalescen 45 ms
+  // para mantener respuesta instantánea sin saturar MediaCodec.
+  static const Duration _debounceRafagaSalto = Duration(milliseconds: 45);
   bool _arrastrandoScrubber = false;
   DateTime _ultimoFastSeekTimestamp = DateTime.fromMillisecondsSinceEpoch(0);
   final AcumuladorSaltoRapido _acumuladorSalto = AcumuladorSaltoRapido(
@@ -491,8 +492,9 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         _reproductor = widget.reproductorExistente!;
         _controladorVideo = widget.controladorExistente!;
         _reproductorCreado = true;
-        _intensidadModoNocheActual =
-            ServicioPreferencias.modoNocheAudioNotifier.value ? 1.0 : 0.0;
+        _cadenaModoNocheMontada =
+            ServicioPreferencias.modoNocheAudioNotifier.value;
+        _intensidadModoNocheActual = _cadenaModoNocheMontada ? 1.0 : 0.0;
         _reanudacionAplicada = true;
         _progresoFinalizadoLimpiado = _videoActual.estaCompletado;
         _velocidadActual = _reproductor.state.rate > 0
@@ -539,22 +541,33 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         return;
       }
 
-      // Adquirir instancia precalentada del pool (<50ms) en paralelo con las
-      // preferencias iniciales de reproducción para eliminar esperas en fila.
+      // Esperar cualquier guardado pendiente de la salida previa antes de leer disco.
+      if (PantallaReproductor.ultimoGuardadoFuture != null) {
+        try {
+          await PantallaReproductor.ultimoGuardadoFuture;
+        } catch (_) {}
+      }
+      await ServicioPreferencias.esperarEscriturasPendientes();
+      if (!mounted || _estaSaliendo) return;
+
+      // Adquirir instancia precalentada del pool (<50 ms) EN PARALELO con
+      // verificación de archivo y posición guardada (un solo Future.wait antes de open).
+      final archivoInicial = File(_videoActual.ruta);
       final datosInicio = await Future.wait<Object?>([
         PiscinaReproductor.instancia.adquirir(),
-        ServicioPreferencias.obtenerVelocidadPreferida(),
-        ServicioPreferencias.obtenerDesfaseSubtitulos(),
-        ServicioPreferencias.obtenerDesfaseAudio(),
+        archivoInicial.exists(),
+        ServicioPreferencias.esVideoCompletado(_videoActual.ruta),
+        ServicioPreferencias.obtenerPosicionGuardada(_videoActual.ruta),
+        ServicioPreferencias.obtenerDuracionGuardada(_videoActual.ruta),
       ]);
       if (!mounted || _estaSaliendo) return;
 
       final instanciaMotor = datosInicio[0] as InstanciaMotorVideo;
       _reproductor = instanciaMotor.reproductor;
       _controladorVideo = instanciaMotor.controlador;
-      _velocidadActual = datosInicio[1] as double;
-      _desfaseSubtitulosSegundos = datosInicio[2] as double;
-      _desfaseAudioSegundos = datosInicio[3] as double;
+      _cadenaModoNocheMontada =
+          ServicioPreferencias.modoNocheAudioNotifier.value;
+      _intensidadModoNocheActual = _cadenaModoNocheMontada ? 1.0 : 0.0;
 
       // Montar de inmediato `_LienzoVideo` para que Android adjunte el Surface
       // en paralelo con `open()` sin esperar a que termine la carga.
@@ -562,7 +575,11 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         _reproductorCreado = true;
       });
 
-      await _cargarYReproducirVideo(esAperturaInicial: true);
+      await _cargarYReproducirVideo(
+        esAperturaInicial: true,
+        omitirEsperaEscritura: true,
+        datosArchivoPrecargados: datosInicio.sublist(1),
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -825,6 +842,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         // limpiamos el filtro fallido y dejamos la reproducción continuar intacta.
         if (PantallaReproductor.esErrorFiltroNoFatal(error)) {
           _cadenaModoNocheDisponible = false;
+          _cadenaModoNocheMontada = false;
           try {
             final dynamic platform = _reproductor.platform;
             if (platform != null) {
@@ -883,7 +901,11 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     );
   }
 
-  Future<void> _cargarYReproducirVideo({bool esAperturaInicial = false}) async {
+  Future<void> _cargarYReproducirVideo({
+    bool esAperturaInicial = false,
+    bool omitirEsperaEscritura = false,
+    List<Object?>? datosArchivoPrecargados,
+  }) async {
     final idCarga = ++_idCargaVideo;
     _reanudacionAplicada = false;
     _progresoFinalizadoLimpiado = false;
@@ -899,24 +921,31 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _temporizadorGuardarSeek?.cancel();
 
     try {
-      // Esperar cualquier guardado pendiente antes de leer el progreso real en disco.
-      if (PantallaReproductor.ultimoGuardadoFuture != null) {
-        try {
-          await PantallaReproductor.ultimoGuardadoFuture;
-        } catch (_) {}
+      if (!omitirEsperaEscritura) {
+        if (PantallaReproductor.ultimoGuardadoFuture != null) {
+          try {
+            await PantallaReproductor.ultimoGuardadoFuture;
+          } catch (_) {}
+        }
+        await ServicioPreferencias.esperarEscriturasPendientes();
+        if (!mounted || _estaSaliendo || idCarga != _idCargaVideo) return;
       }
-      await ServicioPreferencias.esperarEscriturasPendientes();
-      if (!mounted || _estaSaliendo || idCarga != _idCargaVideo) return;
 
-      // Leer existencia y estado persistido en un único lote paralelo.
-      final archivo = File(_videoActual.ruta);
-      final datosArchivo = await Future.wait<Object?>([
-        archivo.exists(),
-        ServicioPreferencias.esVideoCompletado(_videoActual.ruta),
-        ServicioPreferencias.obtenerPosicionGuardada(_videoActual.ruta),
-        ServicioPreferencias.obtenerDuracionGuardada(_videoActual.ruta),
-      ]);
-      if (!mounted || _estaSaliendo || idCarga != _idCargaVideo) return;
+      // Leer existencia y estado persistido en un único lote paralelo (o usar el ya precargado).
+      final List<Object?> datosArchivo;
+      if (datosArchivoPrecargados != null &&
+          datosArchivoPrecargados.length >= 4) {
+        datosArchivo = datosArchivoPrecargados;
+      } else {
+        final archivo = File(_videoActual.ruta);
+        datosArchivo = await Future.wait<Object?>([
+          archivo.exists(),
+          ServicioPreferencias.esVideoCompletado(_videoActual.ruta),
+          ServicioPreferencias.obtenerPosicionGuardada(_videoActual.ruta),
+          ServicioPreferencias.obtenerDuracionGuardada(_videoActual.ruta),
+        ]);
+        if (!mounted || _estaSaliendo || idCarga != _idCargaVideo) return;
+      }
 
       final existeArchivo = datosArchivo[0] as bool;
       if (!existeArchivo) {
@@ -961,25 +990,24 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       // Configurar suscripciones reactivas del motor antes de abrir
       _configurarSuscripcionesMotor();
 
-      // Sincronizar la cadena `af` de Modo Noche ANTES de `open()` (sin audio
-      // reproduciéndose aún -> cero cortes) para que libmpv inicialice las 3 bandas
-      // con la ganancia exacta desde la primera muestra de audio.
+      // Montar/desmontar `af` ANTES de `open()` solo cuando cambió el estado real
+      // de Modo Noche (evita round-trips IPC y filtros FFmpeg innecesarios si está apagado).
       final modoNocheInicial = ServicioPreferencias.modoNocheAudioNotifier.value;
       final intensidadInicial = modoNocheInicial ? 1.0 : 0.0;
       final dynamic platformPreOpen = _reproductor.platform;
       final tareasPreOpen = <Future<void>>[];
       if (platformPreOpen != null && _cadenaModoNocheDisponible) {
-        if (esAperturaInicial ||
-            (_intensidadModoNocheActual - intensidadInicial).abs() >= 0.001) {
+        if (_cadenaModoNocheMontada != modoNocheInicial) {
           tareasPreOpen.add(
             _establecerPropiedadMpvSegura(
               platformPreOpen,
               'af',
-              LogicaModoNocheAudio.construirCadenaAf(
-                intensidad: intensidadInicial,
-              ),
+              modoNocheInicial
+                  ? LogicaModoNocheAudio.construirCadenaAf(intensidad: 1.0)
+                  : '',
             ),
           );
+          _cadenaModoNocheMontada = modoNocheInicial;
         }
         _intensidadModoNocheActual = intensidadInicial;
       }
@@ -1060,13 +1088,25 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     }
   }
 
-  /// Aplica velocidad, retardos, estilo de subtítulos y modo noche en paralelo
-  /// tras despachar `open(play: true)` para mantener la apertura instantánea.
+  /// Aplica velocidad, retardos y estilo de subtítulos en paralelo tras
+  /// despachar `open(play: true)` para mantener la apertura instantánea.
   Future<void> _aplicarPropiedadesSecundariasPostApertura(int idCarga) async {
     if (!mounted || _estaSaliendo || !_reproductorCreado || idCarga != _idCargaVideo) {
       return;
     }
     try {
+      final prefs = await Future.wait<double>([
+        ServicioPreferencias.obtenerVelocidadPreferida(),
+        ServicioPreferencias.obtenerDesfaseSubtitulos(),
+        ServicioPreferencias.obtenerDesfaseAudio(),
+      ]);
+      if (!mounted || _estaSaliendo || !_reproductorCreado || idCarga != _idCargaVideo) {
+        return;
+      }
+      _velocidadActual = prefs[0];
+      _desfaseSubtitulosSegundos = prefs[1];
+      _desfaseAudioSegundos = prefs[2];
+
       final dynamic platform = _reproductor.platform;
       final tareas = <Future<void>>[];
 
@@ -1580,14 +1620,17 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     });
   }
 
-  /// Ejecuta un seek nativo exacto (`hr-seek=yes` en saltos finales / ±10s) o
-  /// por keyframes (`absolute+keyframes` solo durante arrastre continuo), usando
-  /// cola single-flight para no saturar `libmpv`/`MediaCodec` cuando llegan
-  /// múltiples solicitudes seguidas.
-  void _despacharSeek(int destinoMs, {bool exacto = true}) {
+  /// Ejecuta un seek nativo por keyframes instantáneo (`absolute+keyframes`,
+  /// ~20–50 ms en ±10 s y arrastre) o exacto (`absolute+exact` solo en búsqueda
+  /// fina), usando cola single-flight para no saturar `libmpv`/`MediaCodec`.
+  void _despacharSeek(
+    int destinoMs, {
+    bool exacto = false,
+    bool confirmarSalto = false,
+  }) {
     if (!_estaInicializado || _estaSaliendo) return;
 
-    if (exacto) {
+    if (exacto || confirmarSalto) {
       _acumuladorSalto.marcarSeekDespachado(destinoMs);
     }
 
@@ -1614,27 +1657,31 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       _seekEnVuelo = false;
 
       if (siguienteMs != null) {
-        _despacharSeek(siguienteMs, exacto: siguienteExacto);
+        _despacharSeek(
+          siguienteMs,
+          exacto: siguienteExacto,
+          confirmarSalto: confirmarSalto,
+        );
       }
     }));
   }
 
-  Future<void> _ejecutarSeekNativo(int destinoMs, {bool exacto = true}) async {
+  Future<void> _ejecutarSeekNativo(int destinoMs, {bool exacto = false}) async {
     try {
-      if (!exacto) {
+      if (exacto) {
         final dynamic platform = _reproductor.platform;
         if (platform != null) {
           final segundos = (destinoMs / 1000.0).toStringAsFixed(4);
           await platform.command(<String>[
             'seek',
             segundos,
-            'absolute+keyframes',
+            'absolute+exact',
           ]);
           return;
         }
       }
-      // Con `hr-seek=yes` en el motor, `seek()` aterriza en el segundo exacto
-      // sin rebotar al keyframe anterior y actualiza limpiamente `completed`.
+      // Con `hr-seek=no` en el motor, `_reproductor.seek()` salta al keyframe
+      // más cercano en ~20-50 ms y sincroniza limpiamente `state.completed`.
       await _reproductor.seek(Duration(milliseconds: destinoMs));
     } catch (_) {}
   }
@@ -1647,7 +1694,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     final pendienteMs = _saltoPendienteDespachoMs;
     _saltoPendienteDespachoMs = null;
     if (pendienteMs != null && _estaInicializado && !_estaSaliendo) {
-      _despacharSeek(pendienteMs, exacto: true);
+      _despacharSeek(pendienteMs, exacto: false, confirmarSalto: true);
     }
   }
 
@@ -1724,7 +1771,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
 
     if (!esToqueConsecutivoRafaga && !_seekEnVuelo) {
       _saltoPendienteDespachoMs = null;
-      _despacharSeek(resultado.destinoMs, exacto: true);
+      _despacharSeek(resultado.destinoMs, exacto: false, confirmarSalto: true);
     } else {
       _saltoPendienteDespachoMs = resultado.destinoMs;
       _temporizadorDespachoSalto = Timer(_debounceRafagaSalto, () {
@@ -1732,7 +1779,11 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         final destinoFinalMs = _saltoPendienteDespachoMs;
         _saltoPendienteDespachoMs = null;
         if (destinoFinalMs != null) {
-          _despacharSeek(destinoFinalMs, exacto: true);
+          _despacharSeek(
+            destinoFinalMs,
+            exacto: false,
+            confirmarSalto: true,
+          );
         }
       });
     }
@@ -1782,14 +1833,15 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   Future<void> _finalizarCambioProgreso(double ratio) async {
     if (!_estaInicializado || _estaSaliendo) return;
     _arrastrandoScrubber = false;
+    final usarExacto = _controladorVistaPrevia.estado.value.enBusquedaFina;
     final duracionMs = _reproductor.state.duration.inMilliseconds;
     final objetivoMs = _controladorVistaPrevia.alFinalizarArrastre(
       ratioFallback: ratio,
       duracionMs: duracionMs,
     );
     _actualizarProgreso(posicionMs: objetivoMs);
-    // Salto exacto al soltar la barra para aterrizar siempre en el segundo elegido.
-    _despacharSeek(objetivoMs, exacto: true);
+    // Búsqueda instantánea por keyframe en arrastre normal; exacta al usar búsqueda fina.
+    _despacharSeek(objetivoMs, exacto: usarExacto);
     _programarGuardadoTrasSeek(objetivoMs);
     _reiniciarTemporizadorOcultarControles();
   }
@@ -2797,6 +2849,28 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     final double objetivo = activo ? 1.0 : 0.0;
     final int idTransicion = ++_idTransicionModoNoche;
 
+    if (!activo && !_cadenaModoNocheMontada) {
+      _intensidadModoNocheActual = 0.0;
+      return;
+    }
+
+    if (activo && !_cadenaModoNocheMontada) {
+      await _establecerPropiedadMpvSegura(
+        platform,
+        'af',
+        LogicaModoNocheAudio.construirCadenaAf(intensidad: 0.0),
+      );
+      if (!mounted ||
+          _estaSaliendo ||
+          !_reproductorCreado ||
+          !_cadenaModoNocheDisponible ||
+          idTransicion != _idTransicionModoNoche) {
+        return;
+      }
+      _cadenaModoNocheMontada = true;
+      _intensidadModoNocheActual = 0.0;
+    }
+
     Future<void> enviarGanancias(double intensidad) async {
       final comandos = LogicaModoNocheAudio.construirComandosGanancia(
         intensidad,
@@ -3293,7 +3367,11 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   Future<void> _cambiarDeVideo(ModeloVideo nuevoVideo) async {
     if (_estaSaliendo) return;
     _cancelarCuentaRegresivaAutoplay();
-    await _guardarProgresoInmediato();
+    final rutaSaliente = _videoActual.ruta;
+    // Guardar progreso del video saliente sin bloquear la apertura del siguiente.
+    final guardadoSaliente = _guardarProgresoInmediato();
+    PantallaReproductor.ultimoGuardadoFuture = guardadoSaliente;
+    unawaited(guardadoSaliente.catchError((_) {}));
     if (!mounted || _estaSaliendo) return;
 
     _idCargaVideo++;
@@ -3336,7 +3414,9 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     }
     _suscripciones.clear();
 
-    await _cargarYReproducirVideo();
+    await _cargarYReproducirVideo(
+      omitirEsperaEscritura: nuevoVideo.ruta != rutaSaliente,
+    );
   }
 
   void _mostrarInformacionVideo() {
@@ -3798,7 +3878,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     if (_modoGestoActivo == _ModoGestoTactil.seek) {
       _arrastrandoScrubber = false;
       _actualizarProgreso(posicionMs: _posicionSeekArrastreMs);
-      _despacharSeek(_posicionSeekArrastreMs, exacto: true);
+      _despacharSeek(_posicionSeekArrastreMs, exacto: false);
       _programarGuardadoTrasSeek(_posicionSeekArrastreMs);
       _reiniciarTemporizadorOcultarControles();
     }

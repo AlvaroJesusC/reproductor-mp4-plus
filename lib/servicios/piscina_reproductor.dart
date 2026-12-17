@@ -20,9 +20,9 @@ class InstanciaMotorVideo {
 
 /// Pool precalentado (*Pre-Warmed Player Pool*) para `libmpv` / `media_kit`.
 ///
-/// Mantiene una instancia viva en reposo con aceleración por hardware y
-/// búsqueda exacta por defecto (`hr-seek=yes` + `hr-seek-framedrop=yes`),
-/// reduciendo el arranque de cada video de ~350 ms a <50 ms.
+/// Mantiene una instancia viva en reposo con aceleración por hardware,
+/// búsqueda instantánea por keyframes (`hr-seek=no` + `demuxer-readahead-secs=20`)
+/// y sin escaneo bloqueante de carpeta, reduciendo apertura y saltos a decenas de ms.
 class PiscinaReproductor {
   PiscinaReproductor._();
 
@@ -47,49 +47,50 @@ class PiscinaReproductor {
       } catch (_) {}
     }
 
+    final modoNocheActivo = ServicioPreferencias.modoNocheAudioNotifier.value;
+
     await Future.wait<void>([
       // Aceleración directa por hardware en GPU (mediacodec en Android)
       setProp('hwdec', Platform.isAndroid ? 'mediacodec' : 'auto-safe'),
       setProp('hwdec-codecs', 'all'),
 
-      // Búsqueda exacta en saltos absolutos con frame-drop rápido para no rebotar
-      // al keyframe anterior en videos con GOP largo (10-15 s). El arrastre
-      // continuo solicita explícitamente `absolute+keyframes`.
-      setProp('hr-seek', 'yes'),
+      // Búsqueda instantánea por keyframes por defecto (~20-50 ms en vez de
+      // decodificar 150-240 frames de un GOP entero). La búsqueda fina solicita
+      // explícitamente `absolute+exact` cuando hace falta precisión al segundo.
+      setProp('hr-seek', 'no'),
       setProp('hr-seek-framedrop', 'yes'),
       setProp('vd-lavc-fast', 'yes'),
+      setProp('vd-lavc-dr', 'yes'),
 
-      // Caché local buscable en RAM hacia adelante y atrás (16 MiB) para saltos
-      // cortos ±10 s / ±30 s sin lecturas extra a disco.
+      // Caché local buscable en RAM hacia adelante (20 s) y atrás (24 MiB)
+      // para saltos ±10 s / ±30 s casi instantáneos sin lecturas extra a disco.
       setProp('cache', 'yes'),
       setProp('demuxer-seekable-cache', 'yes'),
-      setProp('demuxer-max-back-bytes', '16777216'),
+      setProp('demuxer-readahead-secs', '20'),
+      setProp('demuxer-max-back-bytes', '25165824'),
 
       // Amplificador de audio por software hasta 200% (libmpv usa 130 por defecto)
       setProp('volume-max', '200'),
 
-      // Detección rápida de pistas y subtítulos locales sin sobrecargar apertura
-      setProp('sub-auto', 'fuzzy'),
-      setProp('sub-file-paths', 'subs:Subs:subtitles:Subtitles'),
-      setProp('audio-file-auto', 'fuzzy'),
-      setProp('demuxer-lavf-probesize', '1048576'),
-      setProp('demuxer-lavf-analyzeduration', '1.5'),
+      // Sin escaneo síncrono de carpetas en libmpv (Dart carga subtítulos locales
+      // en segundo plano tras abrir el primer fotograma) y sondeo ágil de cabeceras.
+      setProp('sub-auto', 'no'),
+      setProp('audio-file-auto', 'no'),
+      setProp('demuxer-lavf-probesize', '524288'),
+      setProp('demuxer-lavf-analyzeduration', '0.5'),
 
       // Estado limpio de pistas listo para abrir inmediatamente
       setProp('aid', 'auto'),
       setProp('sid', 'auto'),
       setProp('sub-visibility', 'no'),
 
-      // Cadena persistente de ecualizador Modo Noche sincronizada al estado actual:
-      // al mantener el grafo montado desde el inicio, activar/desactivar Modo Noche
-      // modula la ganancia en caliente con `af-command` sin cortar ni vaciar el audio.
+      // Montar el grafo de filtros FFmpeg de Modo Noche únicamente cuando está
+      // activado para evitar re-inicializar filtros de audio en cada open/seek.
       setProp(
         'af',
-        LogicaModoNocheAudio.construirCadenaAf(
-          intensidad: ServicioPreferencias.modoNocheAudioNotifier.value
-              ? 1.0
-              : 0.0,
-        ),
+        modoNocheActivo
+            ? LogicaModoNocheAudio.construirCadenaAf(intensidad: 1.0)
+            : '',
       ),
     ]);
   }
@@ -182,23 +183,22 @@ class PiscinaReproductor {
         } catch (_) {}
       }
 
+      final modoNocheActivo = ServicioPreferencias.modoNocheAudioNotifier.value;
       await Future.wait<void>([
         reproductor.setRate(1.0),
         reproductor.setVolume(100.0),
         setProp(
           'af',
-          LogicaModoNocheAudio.construirCadenaAf(
-            intensidad: ServicioPreferencias.modoNocheAudioNotifier.value
-                ? 1.0
-                : 0.0,
-          ),
+          modoNocheActivo
+              ? LogicaModoNocheAudio.construirCadenaAf(intensidad: 1.0)
+              : '',
         ),
         setProp('sub-delay', '0'),
         setProp('audio-delay', '0'),
         setProp('aid', 'auto'),
         setProp('sid', 'auto'),
         setProp('sub-visibility', 'no'),
-        setProp('hr-seek', 'yes'),
+        setProp('hr-seek', 'no'),
       ]);
 
       if (_enReposo == null) {
