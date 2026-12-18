@@ -19,6 +19,7 @@ class IndicadorGestoOSD extends StatefulWidget {
   final int duracionTotalMs;
   final bool esSaltoRapido;
   final double porcentajeZoom;
+  final String etiquetaZoomEspecial;
   final String tituloCapitulo;
   final int indiceCapitulo;
   final int totalCapitulos;
@@ -58,6 +59,7 @@ class IndicadorGestoOSD extends StatefulWidget {
     this.duracionTotalMs = 0,
     this.esSaltoRapido = false,
     this.porcentajeZoom = 1.0,
+    this.etiquetaZoomEspecial = '',
     this.tituloCapitulo = '',
     this.indiceCapitulo = 0,
     this.totalCapitulos = 0,
@@ -373,11 +375,28 @@ class _IndicadorGestoOSDState extends State<IndicadorGestoOSD>
     );
   }
 
-  /// Pastilla OSD flotante superior para el zoom multitáctil (🔍 145%).
+  /// Pastilla OSD flotante superior para el zoom multitáctil y acoples suaves.
   Widget _construirPastillaZoom(BuildContext context) {
     final insets = MediaQuery.paddingOf(context);
     final porcentajeEntero = (widget.porcentajeZoom * 100).round();
-    final esOriginal = porcentajeEntero <= 100;
+    final esOriginal = porcentajeEntero == 100 &&
+        widget.etiquetaZoomEspecial.isEmpty;
+    final esMenorAOriginal = porcentajeEntero < 100;
+    final tieneEtiquetaEspecial = widget.etiquetaZoomEspecial.isNotEmpty;
+
+    final IconData icono = esOriginal
+        ? Icons.zoom_out_map_rounded
+        : tieneEtiquetaEspecial
+            ? Icons.fit_screen_rounded
+            : esMenorAOriginal
+                ? Icons.zoom_out_rounded
+                : Icons.zoom_in_rounded;
+
+    final String texto = esOriginal
+        ? 'Ajuste Original (100%)'
+        : tieneEtiquetaEspecial
+            ? '${widget.etiquetaZoomEspecial} ($porcentajeEntero%)'
+            : '$porcentajeEntero%';
 
     return Align(
       alignment: Alignment.topCenter,
@@ -404,18 +423,19 @@ class _IndicadorGestoOSDState extends State<IndicadorGestoOSD>
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                esOriginal ? Icons.zoom_out_map_rounded : Icons.zoom_in_rounded,
+                icono,
                 color: esOriginal ? Colors.white70 : ColoresApp.acentoPrimario,
                 size: 20,
               ),
               const SizedBox(width: 8),
               Text(
-                esOriginal ? 'Ajuste Original (100%)' : '🔍 $porcentajeEntero%',
+                texto,
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 0.3,
+                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
             ],

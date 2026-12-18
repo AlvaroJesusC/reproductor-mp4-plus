@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constantes/colores_app.dart';
 import '../modelos/modelo_aviso_siguiente_video.dart';
+import '../modelos/modelo_config_fondo_difuminado.dart';
 import '../modelos/modelo_estilo_subtitulos.dart';
 import '../modelos/modelo_opciones_reproduccion.dart';
 import '../modelos/modelo_orden_videos.dart';
@@ -94,6 +95,8 @@ class ServicioPreferencias {
     ColoresApp.establecerPaleta(PaletaAcentoApp.porDefecto);
     paletaAcentoNotifier.value = PaletaAcentoApp.porDefecto;
     configAvisoSiguienteNotifier.value = ConfigAvisoSiguienteVideo.porDefecto;
+    configFondoDifuminadoNotifier.value = ConfigFondoDifuminado.porDefecto;
+    tamanoMiniReproductorNotifier.value = TamanoMiniReproductor.porDefecto;
   }
 
   static Future<SharedPreferences> _obtenerInstancia() async {
@@ -974,6 +977,69 @@ class ServicioPreferencias {
     return config;
   }
 
+  // ===================== FONDO DIFUMINADO (MODO AMBIENTE) =====================
+  static const String _prefClaveConfigFondoDifuminado =
+      'config_fondo_difuminado_v1';
+
+  /// Notificador reactivo de la configuración del fondo difuminado en el reproductor.
+  static final ValueNotifier<ConfigFondoDifuminado>
+  configFondoDifuminadoNotifier = ValueNotifier<ConfigFondoDifuminado>(
+    ConfigFondoDifuminado.porDefecto,
+  );
+
+  /// Guarda la configuración del fondo difuminado y actualiza el reproductor en vivo.
+  static Future<void> guardarConfigFondoDifuminado(
+    ConfigFondoDifuminado config,
+  ) async {
+    final norm = config.normalizar();
+    configFondoDifuminadoNotifier.value = norm;
+    final prefs = await _obtenerInstancia();
+    await prefs.setString(_prefClaveConfigFondoDifuminado, norm.aJson());
+  }
+
+  /// Recupera desde disco la configuración del fondo difuminado.
+  static Future<ConfigFondoDifuminado> obtenerConfigFondoDifuminado() async {
+    final prefs = await _obtenerInstancia();
+    final config = ConfigFondoDifuminado.desdeJson(
+      prefs.getString(_prefClaveConfigFondoDifuminado),
+    );
+    if (configFondoDifuminadoNotifier.value != config) {
+      configFondoDifuminadoNotifier.value = config;
+    }
+    return config;
+  }
+
+  // ===================== TAMAÑO DEL MINI-REPRODUCTOR FLOTANTE =====================
+  static const String _prefClaveTamanoMiniReproductor =
+      'tamano_mini_reproductor_v1';
+
+  /// Notificador reactivo del tamaño elegido para el mini-reproductor flotante.
+  static final ValueNotifier<TamanoMiniReproductor>
+  tamanoMiniReproductorNotifier = ValueNotifier<TamanoMiniReproductor>(
+    TamanoMiniReproductor.porDefecto,
+  );
+
+  /// Guarda el tamaño del mini-reproductor flotante y actualiza la tarjeta en vivo.
+  static Future<void> guardarTamanoMiniReproductor(
+    TamanoMiniReproductor tamano,
+  ) async {
+    tamanoMiniReproductorNotifier.value = tamano;
+    final prefs = await _obtenerInstancia();
+    await prefs.setString(_prefClaveTamanoMiniReproductor, tamano.clave);
+  }
+
+  /// Recupera desde disco el tamaño configurado del mini-reproductor flotante.
+  static Future<TamanoMiniReproductor> obtenerTamanoMiniReproductor() async {
+    final prefs = await _obtenerInstancia();
+    final tamano = TamanoMiniReproductor.desdeClave(
+      prefs.getString(_prefClaveTamanoMiniReproductor),
+    );
+    if (tamanoMiniReproductorNotifier.value != tamano) {
+      tamanoMiniReproductorNotifier.value = tamano;
+    }
+    return tamano;
+  }
+
   /// Hidrata en paralelo todas las preferencias reactivas de UI y reproducción.
   static Future<void> cargarPreferenciasAvanzadas() async {
     await Future.wait([
@@ -992,6 +1058,8 @@ class ServicioPreferencias {
       obtenerBarraIndiceAlfabetico(),
       obtenerEstiloControlesReproductor(),
       obtenerConfigAvisoSiguiente(),
+      obtenerConfigFondoDifuminado(),
+      obtenerTamanoMiniReproductor(),
     ]);
   }
 }

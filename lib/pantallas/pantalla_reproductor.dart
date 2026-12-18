@@ -20,6 +20,7 @@ import '../modelos/modelo_orden_videos.dart';
 import '../modelos/modelo_pista_media.dart';
 import '../modelos/modelo_video.dart';
 import '../servicios/acumulador_salto_rapido.dart';
+import '../servicios/logica_acople_zoom.dart';
 import '../servicios/logica_amplificador_audio.dart';
 import '../servicios/logica_modo_noche_audio.dart';
 import '../servicios/logica_reanudacion_video.dart';
@@ -34,6 +35,7 @@ import '../widgets/reproductor/boton_saltar_capitulo.dart';
 import '../widgets/reproductor/capa_subtitulos_estilizados.dart';
 import '../widgets/reproductor/carrusel_mas_videos_reproductor.dart';
 import '../widgets/reproductor/controles_reproductor.dart';
+import '../widgets/reproductor/fondo_difuminado_video.dart';
 import '../widgets/reproductor/hoja_playlist_reproductor.dart';
 import '../widgets/reproductor/indicador_gesto_osd.dart';
 import '../widgets/reproductor/modal_amplificador_audio.dart';
@@ -295,6 +297,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   int _ultimoPointerCount = 0;
   _ModoGestoTactil _modoGestoActivo = _ModoGestoTactil.ninguno;
   AnimationController? _controladorAnimacionResetZoom;
+  Size _tamanoViewportActual = Size.zero;
+  String _etiquetaZoomOSD = '';
 
   // Estado de gestos táctiles (OSD)
   TipoGestoOSD _tipoGestoActual = TipoGestoOSD.ninguno;
@@ -3509,16 +3513,53 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     return matriz;
   }
 
-  /// Restablece suavemente (con animación) o de inmediato el zoom a 1.0x y el desplazamiento a cero.
-  void _restablecerZoom({bool animado = true}) {
-    if (_nivelZoomNotifier.value <= 1.01 && _offsetActual == Offset.zero) return;
+  double _calcularEscalaRellenarActual(Size viewport) {
+    final rect = _reproductorCreado ? _controladorVideo.rect.value : null;
+    final double ancho = (rect != null && rect.width > 1.0)
+        ? rect.width
+        : (_reproductorCreado
+            ? (_reproductor.state.width ?? 0).toDouble()
+            : 0.0);
+    final double alto = (rect != null && rect.height > 1.0)
+        ? rect.height
+        : (_reproductorCreado
+            ? (_reproductor.state.height ?? 0).toDouble()
+            : 0.0);
+    return LogicaAcopleZoom.calcularEscalaRellenarPantalla(
+      tamanoViewport: viewport,
+      tamanoVideo: Size(ancho, alto),
+      aspecto: _aspectoActual,
+    );
+  }
 
-    if (!animado) {
+  /// Anima suavemente el zoom y el desplazamiento hacia un objetivo de acople
+  /// (100% Original, Rellenar pantalla o reacomodo de bordes), respetando
+  /// la preferencia de movimiento reducido del sistema.
+  void _animarAcopleZoom({
+    required double escalaObjetivo,
+    required Offset offsetObjetivo,
+    bool animado = true,
+    String etiquetaOsd = '',
+    bool mostrarOsd = true,
+    bool emitirHaptico = false,
+  }) {
+    final reducirMovimiento =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    _etiquetaZoomOSD = etiquetaOsd;
+
+    if (emitirHaptico) {
+      unawaited(HapticFeedback.selectionClick());
+    }
+
+    if (!animado || reducirMovimiento) {
       _controladorAnimacionResetZoom?.stop();
-      _nivelZoomNotifier.value = 1.0;
-      _offsetActual = Offset.zero;
-      _matrizTransformacionZoom.value = Matrix4.identity();
-      _mostrarOSDZoom(1.0);
+      _nivelZoomNotifier.value = escalaObjetivo;
+      _offsetActual = offsetObjetivo;
+      _matrizTransformacionZoom.value =
+          (escalaObjetivo - 1.0).abs() < 0.001 && offsetObjetivo == Offset.zero
+              ? Matrix4.identity()
+              : _crearMatrizTransformacion(escalaObjetivo, offsetObjetivo);
+      if (mostrarOsd) _mostrarOSDZoom(escalaObjetivo);
       return;
     }
 
@@ -3528,7 +3569,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _controladorAnimacionResetZoom?.dispose();
     final controlador = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 260),
+      duration: const Duration(milliseconds: 240),
     );
     _controladorAnimacionResetZoom = controlador;
 
@@ -3538,11 +3579,12 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     );
 
     animacion.addListener(() {
+      if (!mounted) return;
       final t = animacion.value;
-      final escalaActual = escalaInicial + (1.0 - escalaInicial) * t;
+      final escalaActual = escalaInicial + (escalaObjetivo - escalaInicial) * t;
       final offsetActual = Offset(
-        offsetInicial.dx + (0.0 - offsetInicial.dx) * t,
-        offsetInicial.dy + (0.0 - offsetInicial.dy) * t,
+        offsetInicial.dx + (offsetObjetivo.dx - offsetInicial.dx) * t,
+        offsetInicial.dy + (offsetObjetivo.dy - offsetInicial.dy) * t,
       );
       _nivelZoomNotifier.value = escalaActual;
       _offsetActual = offsetActual;
@@ -3551,13 +3593,33 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     });
 
     controlador.forward().then((_) {
-      if (mounted) {
-        _nivelZoomNotifier.value = 1.0;
-        _offsetActual = Offset.zero;
-        _matrizTransformacionZoom.value = Matrix4.identity();
-        _mostrarOSDZoom(1.0);
+      if (!mounted || !identical(_controladorAnimacionResetZoom, controlador)) {
+        return;
       }
+      _nivelZoomNotifier.value = escalaObjetivo;
+      _offsetActual = offsetObjetivo;
+      _matrizTransformacionZoom.value =
+          (escalaObjetivo - 1.0).abs() < 0.001 && offsetObjetivo == Offset.zero
+              ? Matrix4.identity()
+              : _crearMatrizTransformacion(escalaObjetivo, offsetObjetivo);
+      if (mostrarOsd) _mostrarOSDZoom(escalaObjetivo);
     });
+  }
+
+  /// Restablece suavemente (con animación) o de inmediato el zoom a 1.0x y el desplazamiento a cero.
+  void _restablecerZoom({bool animado = true}) {
+    if ((_nivelZoomNotifier.value - 1.0).abs() <= 0.01 &&
+        _offsetActual == Offset.zero) {
+      return;
+    }
+    _animarAcopleZoom(
+      escalaObjetivo: 1.0,
+      offsetObjetivo: Offset.zero,
+      animado: animado,
+      etiquetaOsd: '',
+      mostrarOsd: true,
+      emitirHaptico: animado,
+    );
   }
 
   void _mostrarOSDZoom(double nivel) {
@@ -3616,8 +3678,9 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       _notificarCambioOSD();
     }
 
-    // Reanclar si cambia la cantidad de dedos para evitar saltos
-    if (details.pointerCount >= 2 &&
+    // Reanclar si cambia la cantidad de dedos durante un gesto multitáctil
+    // (incluyendo levantar 1 dedo antes que el otro) para evitar saltos bruscos.
+    if (_modoGestoActivo == _ModoGestoTactil.zoomYPaneoMultitactil &&
         details.pointerCount != _ultimoPointerCount) {
       _ultimoPointerCount = details.pointerCount;
       _escalaBasePellizco = _nivelZoomNotifier.value;
@@ -3625,27 +3688,31 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       _focalInicial = details.localFocalPoint;
     }
 
-    // 1. Zoom multitáctil y paneo libre (2 dedos)
+    // 1. Zoom multitáctil y paneo libre (2 dedos) con resistencia elástica bajo 1.0x
     if (_modoGestoActivo == _ModoGestoTactil.zoomYPaneoMultitactil) {
-      final nuevaEscala = (_escalaBasePellizco * details.scale).clamp(1.0, 5.0);
+      final escalaCruda = details.pointerCount >= 2
+          ? (_escalaBasePellizco * details.scale)
+          : _escalaBasePellizco;
+      final nuevaEscala = LogicaAcopleZoom.aplicarResistenciaElastica(
+        escalaCruda,
+      );
       final deltaFocal = details.localFocalPoint - _focalInicial;
       final nuevoOffset = _offsetBasePellizco + deltaFocal;
+      final tamanoViewport = Size(constraints.maxWidth, constraints.maxHeight);
 
-      final maxPanX = ((nuevaEscala - 1.0) * constraints.maxWidth / 2.0)
-          .clamp(0.0, double.infinity);
-      final maxPanY = ((nuevaEscala - 1.0) * constraints.maxHeight / 2.0)
-          .clamp(0.0, double.infinity);
+      final offsetClampeado = nuevaEscala <= 1.0
+          ? Offset.zero
+          : LogicaAcopleZoom.limitarOffset(
+              offset: nuevoOffset,
+              escala: nuevaEscala,
+              tamanoViewport: tamanoViewport,
+            );
 
-      final offsetClampeado = Offset(
-        nuevoOffset.dx.clamp(-maxPanX, maxPanX),
-        nuevoOffset.dy.clamp(-maxPanY, maxPanY),
-      );
-
-      final escalaFinal = nuevaEscala <= 1.01 ? 1.0 : nuevaEscala;
-      _nivelZoomNotifier.value = escalaFinal;
-      _offsetActual = escalaFinal == 1.0 ? Offset.zero : offsetClampeado;
+      _etiquetaZoomOSD = '';
+      _nivelZoomNotifier.value = nuevaEscala;
+      _offsetActual = offsetClampeado;
       _matrizTransformacionZoom.value =
-          _crearMatrizTransformacion(escalaFinal, _offsetActual);
+          _crearMatrizTransformacion(nuevaEscala, _offsetActual);
 
       _tipoGestoActual = TipoGestoOSD.zoom;
       _notificarCambioOSD();
@@ -3657,15 +3724,10 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       final deltaFocal = details.localFocalPoint - _focalInicial;
       final nuevoOffset = _offsetBasePellizco + deltaFocal;
       final escalaActual = _nivelZoomNotifier.value;
-
-      final maxPanX = ((escalaActual - 1.0) * constraints.maxWidth / 2.0)
-          .clamp(0.0, double.infinity);
-      final maxPanY = ((escalaActual - 1.0) * constraints.maxHeight / 2.0)
-          .clamp(0.0, double.infinity);
-
-      final offsetClampeado = Offset(
-        nuevoOffset.dx.clamp(-maxPanX, maxPanX),
-        nuevoOffset.dy.clamp(-maxPanY, maxPanY),
+      final offsetClampeado = LogicaAcopleZoom.limitarOffset(
+        offset: nuevoOffset,
+        escala: escalaActual,
+        tamanoViewport: Size(constraints.maxWidth, constraints.maxHeight),
       );
 
       _offsetActual = offsetClampeado;
@@ -3866,6 +3928,54 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       } else {
         _animarCancelacionMinimizacion();
       }
+      _modoGestoActivo = _ModoGestoTactil.ninguno;
+      _programarOcultarOSD();
+      return;
+    }
+
+    if (_modoGestoActivo == _ModoGestoTactil.zoomYPaneoMultitactil ||
+        _modoGestoActivo == _ModoGestoTactil.panConUnDedo) {
+      final fueZoomMultitactil =
+          _modoGestoActivo == _ModoGestoTactil.zoomYPaneoMultitactil;
+      final escalaRellenar = _calcularEscalaRellenarActual(
+        _tamanoViewportActual,
+      );
+      final resultado = LogicaAcopleZoom.calcularObjetivoAcopleAlSoltar(
+        escalaActual: _nivelZoomNotifier.value,
+        offsetActual: _offsetActual,
+        escalaRellenar: escalaRellenar,
+        tamanoViewport: _tamanoViewportActual,
+      );
+
+      if (resultado.debeAnimar) {
+        final etiqueta = resultado.tipo == TipoAcopleZoom.rellenarPantalla
+            ? 'Ajuste a pantalla'
+            : '';
+        final emitirHaptico =
+            resultado.tipo == TipoAcopleZoom.ajusteOriginal ||
+            resultado.tipo == TipoAcopleZoom.rellenarPantalla;
+        _animarAcopleZoom(
+          escalaObjetivo: resultado.escalaObjetivo,
+          offsetObjetivo: resultado.offsetObjetivo,
+          animado: true,
+          etiquetaOsd: etiqueta,
+          mostrarOsd: fueZoomMultitactil,
+          emitirHaptico: emitirHaptico,
+        );
+      } else if (resultado.tipo == TipoAcopleZoom.ajusteOriginal) {
+        _etiquetaZoomOSD = '';
+        _nivelZoomNotifier.value = 1.0;
+        _offsetActual = Offset.zero;
+        _matrizTransformacionZoom.value = Matrix4.identity();
+        if (fueZoomMultitactil) {
+          _mostrarOSDZoom(1.0);
+        }
+      } else if (resultado.tipo == TipoAcopleZoom.rellenarPantalla &&
+          fueZoomMultitactil) {
+        _etiquetaZoomOSD = 'Ajuste a pantalla';
+        _mostrarOSDZoom(resultado.escalaObjetivo);
+      }
+
       _modoGestoActivo = _ModoGestoTactil.ninguno;
       _programarOcultarOSD();
       return;
@@ -4196,6 +4306,10 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       backgroundColor: Colors.black,
       body: LayoutBuilder(
         builder: (context, constraints) {
+          _tamanoViewportActual = Size(
+            constraints.maxWidth,
+            constraints.maxHeight,
+          );
           final nuevoHorizontal =
               constraints.maxWidth > constraints.maxHeight;
           if (_estaEnHorizontal != nuevoHorizontal) {
@@ -4262,6 +4376,21 @@ class _PantallaReproductorState extends State<PantallaReproductor>
               child: Stack(
               fit: StackFit.expand,
               children: [
+                // 0. FONDO DIFUMINADO EN TIEMPO REAL (MODO AMBIENTE) PARA BORDES NEGROS
+                // Se acopla automáticamente en horizontal (laterales), vertical (arriba/abajo)
+                // y al acercar o alejar con el gesto de zoom.
+                if (_reproductorCreado)
+                  Positioned.fill(
+                    child: FondoDifuminadoVideo(
+                      controlador: _controladorVideo,
+                      configListenable:
+                          ServicioPreferencias.configFondoDifuminadoNotifier,
+                      nivelZoomListenable: _nivelZoomNotifier,
+                      tamanoViewport: _tamanoViewportActual,
+                      aspecto: _aspectoActual,
+                    ),
+                  ),
+
                 // 1. RENDERIZADO DEL VIDEO NATIVO CON MEDIA_KIT (LIBMPV) AISLADO CON TRANSFORM
                 // Se monta en cuanto existe `_reproductorCreado` y nunca se desmonta al cambiar
                 // de video para evitar desconectar y reconectar el Surface hardware en Android.
@@ -4343,6 +4472,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                         duracionTotalMs: _videoActual.duracionTotalMs,
                         esSaltoRapido: _osdSeekEsSaltoRapido,
                         porcentajeZoom: _nivelZoomNotifier.value,
+                        etiquetaZoomEspecial: _etiquetaZoomOSD,
                         tituloCapitulo: _tituloCapituloOSD,
                         indiceCapitulo: _indiceCapituloOSD,
                         totalCapitulos: _capitulosNotifier.value.length,
@@ -4667,6 +4797,7 @@ class _LienzoVideo extends StatelessWidget {
           child: Video(
             controller: controlador,
             fit: BoxFit.fill,
+            fill: Colors.transparent,
             controls: NoVideoControls,
             subtitleViewConfiguration: const SubtitleViewConfiguration(
               visible: false,
@@ -4679,6 +4810,7 @@ class _LienzoVideo extends StatelessWidget {
           child: Video(
             controller: controlador,
             fit: BoxFit.fill,
+            fill: Colors.transparent,
             controls: NoVideoControls,
             subtitleViewConfiguration: const SubtitleViewConfiguration(
               visible: false,
@@ -4693,6 +4825,7 @@ class _LienzoVideo extends StatelessWidget {
     return Video(
       controller: controlador,
       fit: fit,
+      fill: Colors.transparent,
       controls: NoVideoControls,
       subtitleViewConfiguration: const SubtitleViewConfiguration(
         visible: false,

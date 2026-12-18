@@ -6,12 +6,14 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_aviso_siguiente_video.dart';
+import '../../modelos/modelo_config_fondo_difuminado.dart';
 import '../../modelos/modelo_opciones_reproduccion.dart';
 import '../../modelos/modelo_orden_videos.dart';
 import '../../modelos/modelo_paleta_acento.dart';
 import '../../servicios/servicio_preferencias.dart';
 import '../../widgets/dialogo_color_acento.dart';
 import '../../widgets/modal_aviso_siguiente_video.dart';
+import '../../widgets/modal_fondo_difuminado.dart';
 
 /// Pestaña dedicada de Ajustes en la barra de navegación inferior.
 /// Centraliza la configuración del reproductor, la biblioteca y las actualizaciones.
@@ -87,7 +89,7 @@ class PestanaAjustesState extends State<PestanaAjustes>
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
       ),
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 88),
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 128),
       children: [
         const _EncabezadoSeccionAjustes(titulo: 'Apariencia'),
         const SizedBox(height: 8),
@@ -170,6 +172,44 @@ class PestanaAjustesState extends State<PestanaAjustes>
                     unawaited(
                       ServicioPreferencias.guardarEstiloControlesReproductor(
                         nuevoEstilo,
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+            const _DivisorAjustes(),
+            ValueListenableBuilder<ConfigFondoDifuminado>(
+              valueListenable:
+                  ServicioPreferencias.configFondoDifuminadoNotifier,
+              builder: (context, configFondo, _) {
+                return _FilaAccionAjuste(
+                  icono: Icons.blur_on_rounded,
+                  titulo: 'Fondo difuminado (Modo Ambiente)',
+                  subtitulo: configFondo.activo
+                      ? 'Activo · ${configFondo.etiquetaNivel} (${configFondo.porcentaje}%) en horizontal y vertical'
+                      : 'Desactivado · Toca para activar y ajustar la intensidad del desenfoque',
+                  etiquetaValor: configFondo.resumenCorto,
+                  alPresionar: () {
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(ModalFondoDifuminado.mostrar(context));
+                  },
+                );
+              },
+            ),
+            const _DivisorAjustes(),
+            ValueListenableBuilder<TamanoMiniReproductor>(
+              valueListenable:
+                  ServicioPreferencias.tamanoMiniReproductorNotifier,
+              builder: (context, tamanoActual, _) {
+                return _SelectorTamanoMiniReproductorAjuste(
+                  tamanoActual: tamanoActual,
+                  alSeleccionar: (nuevoTamano) {
+                    if (nuevoTamano == tamanoActual) return;
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(
+                      ServicioPreferencias.guardarTamanoMiniReproductor(
+                        nuevoTamano,
                       ),
                     );
                   },
@@ -968,6 +1008,179 @@ class _SegmentoEstiloControl extends StatelessWidget {
                       fontWeight:
                           seleccionado ? FontWeight.w700 : FontWeight.w500,
                     ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Selector segmentado de 4 tamaños para el mini-reproductor flotante in-app.
+/// Permite probar en vivo Compacto, Mediano, Grande y Extra grande.
+class _SelectorTamanoMiniReproductorAjuste extends StatelessWidget {
+  final TamanoMiniReproductor tamanoActual;
+  final ValueChanged<TamanoMiniReproductor> alSeleccionar;
+
+  const _SelectorTamanoMiniReproductorAjuste({
+    required this.tamanoActual,
+    required this.alSeleccionar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final sinAnimacion = MediaQuery.disableAnimationsOf(context);
+    final duracion = sinAnimacion
+        ? Duration.zero
+        : const Duration(milliseconds: 160);
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              const _IconoAjuste(icono: Icons.picture_in_picture_alt_rounded),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Tamaño del mini-reproductor',
+                      style: TextStyle(
+                        color: ColoresApp.textoPrincipal,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      tamanoActual.descripcion,
+                      style: const TextStyle(
+                        color: ColoresApp.textoSecundario,
+                        fontSize: 12,
+                        height: 1.32,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: ColoresApp.fondoSecundario,
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: ColoresApp.bordeSutil, width: 0.9),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: Row(
+                children: [
+                  for (final tamano in TamanoMiniReproductor.values) ...[
+                    if (tamano.index > 0) const SizedBox(width: 3),
+                    Expanded(
+                      child: _SegmentoTamanoMini(
+                        etiqueta: tamano.etiquetaCorta,
+                        alturaLabel: '${tamano.alturaTarjeta.round()}px',
+                        seleccionado: tamano == tamanoActual,
+                        duracion: duracion,
+                        alPresionar: () => alSeleccionar(tamano),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SegmentoTamanoMini extends StatelessWidget {
+  final String etiqueta;
+  final String alturaLabel;
+  final bool seleccionado;
+  final Duration duracion;
+  final VoidCallback alPresionar;
+
+  const _SegmentoTamanoMini({
+    required this.etiqueta,
+    required this.alturaLabel,
+    required this.seleccionado,
+    required this.duracion,
+    required this.alPresionar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: seleccionado,
+      label: 'Tamaño de mini-reproductor $etiqueta ($alturaLabel)',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: alPresionar,
+          borderRadius: BorderRadius.circular(8.5),
+          child: AnimatedContainer(
+            duration: duracion,
+            curve: Curves.easeOutCubic,
+            constraints: const BoxConstraints(minHeight: 42),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            decoration: BoxDecoration(
+              color: seleccionado
+                  ? ColoresApp.acentoPrimario.withValues(alpha: 0.20)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(8.5),
+              border: Border.all(
+                color: seleccionado
+                    ? ColoresApp.acentoPrimario.withValues(alpha: 0.72)
+                    : Colors.transparent,
+                width: 1.0,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  etiqueta,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: seleccionado
+                        ? ColoresApp.textoPrincipal
+                        : ColoresApp.textoSecundario,
+                    fontSize: 11.5,
+                    fontWeight:
+                        seleccionado ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  alturaLabel,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    color: seleccionado
+                        ? ColoresApp.acentoPrimario
+                        : ColoresApp.textoAtenuado,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
