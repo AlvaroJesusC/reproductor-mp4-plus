@@ -170,7 +170,7 @@ class _ModalGlassmorphismState extends State<ModalGlassmorphism> {
                       child: _CajaInterruptorGlass(
                         titulo: 'En botones del reproductor',
                         subtitulo: _config.aplicarEnBotonesReproductor
-                            ? 'Todos los botones, cápsulas inferiores, insignias y OSD'
+                            ? 'Cristal óptico 144Hz sin lag en botones, cápsulas y OSD'
                             : 'Solo la barra inferior y el mini-reproductor usan vidrio',
                         valor: _config.aplicarEnBotonesReproductor,
                         alCambiar: (val) => _confirmar(

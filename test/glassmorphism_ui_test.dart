@@ -80,7 +80,7 @@ void main() {
       expect(ServicioPreferencias.configGlassmorphismNotifier.value, nueva);
     });
 
-    test('mantiene sigmaBlur acotado para fluidez a 120/144 Hz', () {
+    test('mantiene sigmaBlur ligero y acotado para fluidez a 120/144 Hz', () {
       final minSigma = const ConfigGlassmorphism(
         intensidad: ConfigGlassmorphism.intensidadMin,
       ).sigmaBlur;
@@ -88,49 +88,76 @@ void main() {
         intensidad: ConfigGlassmorphism.intensidadMax,
       ).sigmaBlur;
 
-      expect(minSigma, greaterThanOrEqualTo(6.0));
-      expect(maxSigma, lessThanOrEqualTo(18.0));
+      expect(minSigma, greaterThanOrEqualTo(3.5));
+      expect(maxSigma, lessThanOrEqualTo(10.5));
     });
   });
 
   group('SuperficieGlass', () {
-    testWidgets('monta BackdropFilter cuando está activo y lo omite al desactivar', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: SuperficieGlass(
-              esBotonReproductor: true,
-              child: Text('Play'),
+    testWidgets(
+      'monta BackdropFilter en barra/mini-reproductor y lo omite al desactivar',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: SuperficieGlass(
+                esBotonReproductor: false,
+                child: Text('Barra'),
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.byType(BackdropFilter), findsOneWidget);
+        expect(find.byType(BackdropFilter), findsOneWidget);
 
-      ServicioPreferencias.configGlassmorphismNotifier.value =
-          const ConfigGlassmorphism(
-            activo: true,
-            aplicarEnBotonesReproductor: false,
-          );
-      await tester.pump();
-      expect(find.byType(BackdropFilter), findsNothing);
+        ServicioPreferencias.configGlassmorphismNotifier.value =
+            const ConfigGlassmorphism(activo: false);
+        await tester.pump();
+        expect(find.byType(BackdropFilter), findsNothing);
 
-      ServicioPreferencias.configGlassmorphismNotifier.value =
-          const ConfigGlassmorphism(
-            activo: false,
-            aplicarEnBotonesReproductor: true,
-          );
-      await tester.pump();
-      expect(find.byType(BackdropFilter), findsNothing);
+        ServicioPreferencias.configGlassmorphismNotifier.value =
+            ConfigGlassmorphism.porDefecto;
+        await tester.pump();
+        expect(find.byType(BackdropFilter), findsOneWidget);
+      },
+    );
 
-      ServicioPreferencias.configGlassmorphismNotifier.value =
-          ConfigGlassmorphism.porDefecto;
-      await tester.pump();
-      expect(find.byType(BackdropFilter), findsOneWidget);
-    });
+    testWidgets(
+      'botones del reproductor usan cristal óptico sin BackdropFilter para evitar lag y artefactos en fade',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: SuperficieGlass(
+                esBotonReproductor: true,
+                colorRespaldo: Colors.transparent,
+                child: Text('Play'),
+              ),
+            ),
+          ),
+        );
+
+        // Nunca monta BackdropFilter sobre video (0 lag y 0 pop-in dentro de AnimatedOpacity)
+        expect(find.byType(BackdropFilter), findsNothing);
+        final decoracionActiva = tester
+            .widget<DecoratedBox>(find.byType(DecoratedBox).first)
+            .decoration as BoxDecoration;
+        expect(decoracionActiva.gradient, isNotNull);
+
+        // Al desactivar en botones del reproductor vuelve al respaldo sin gradiente
+        ServicioPreferencias.configGlassmorphismNotifier.value =
+            const ConfigGlassmorphism(
+              activo: true,
+              aplicarEnBotonesReproductor: false,
+            );
+        await tester.pump();
+        final decoracionRespaldo = tester
+            .widget<DecoratedBox>(find.byType(DecoratedBox).first)
+            .decoration as BoxDecoration;
+        expect(decoracionRespaldo.gradient, isNull);
+        expect(decoracionRespaldo.color, Colors.transparent);
+      },
+    );
 
     testWidgets('soporta borde superior personalizado sin recorte redondeado', (
       tester,

@@ -69,29 +69,29 @@ class ConfigGlassmorphism {
   /// Porcentaje legible de intensidad (15% – 100%).
   int get porcentaje => (normalizar().intensidad * 100).round();
 
-  /// Sigma de desenfoque gaussiano acotado entre `6.1` y `18.0` para mantener
-  /// fluidez en pantallas de alta tasa de refresco (120/144 Hz).
+  /// Sigma de desenfoque gaussiano ligero acotado entre `3.7` y `10.5` para
+  /// mantener fluidez constante en pantallas de 60/120/144 Hz sin caídas GPU.
   double get sigmaBlur {
     final norm = normalizar().intensidad;
-    return 4.0 + (norm * 14.0);
+    return 2.5 + (norm * 8.0);
   }
 
   /// Opacidad del micro-borde luminoso que simula el canto del cristal.
   double get opacidadBorde {
     final norm = normalizar().intensidad;
-    return 0.12 + (norm * 0.14);
+    return 0.14 + (norm * 0.16);
   }
 
   /// Opacidad sugerida del tinte oscuro translúcido del cristal.
   double get factorTinteFondo {
     final norm = normalizar().intensidad;
-    return 0.30 + (norm * 0.22);
+    return 0.36 + (norm * 0.22);
   }
 
   /// Brillo diagonal sutil del cristal.
   double get opacidadReflejo {
     final norm = normalizar().intensidad;
-    return 0.05 + (norm * 0.09);
+    return 0.08 + (norm * 0.12);
   }
 
   /// Etiqueta descriptiva según la intensidad actual.
