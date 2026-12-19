@@ -154,8 +154,10 @@ class _ModalGlassmorphismState extends State<ModalGlassmorphism> {
                   _CajaInterruptorGlass(
                     titulo: 'Activar efecto Glassmorphism',
                     subtitulo: _config.activo
-                        ? 'Aplica desenfoque en barra de navegación y mini-reproductor'
-                        : 'Desactivado · Usa fondos sólidos/translúcidos sin blur GPU',
+                        ? (_config.desenfoqueRealGpu
+                              ? 'Activo con desenfoque real GPU en barra y mini-reproductor'
+                              : 'Cristal fluido 144 Hz (cero lag) en barra y mini-reproductor')
+                        : 'Desactivado · Usa fondos sólidos/translúcidos',
                     valor: _config.activo,
                     alCambiar: (val) =>
                         _confirmar(_config.copyWith(activo: val)),
@@ -170,11 +172,30 @@ class _ModalGlassmorphismState extends State<ModalGlassmorphism> {
                       child: _CajaInterruptorGlass(
                         titulo: 'En botones del reproductor',
                         subtitulo: _config.aplicarEnBotonesReproductor
-                            ? 'Cristal óptico 144Hz sin lag en botones, cápsulas y OSD'
-                            : 'Solo la barra inferior y el mini-reproductor usan vidrio',
+                            ? 'Cristal óptico 144 Hz sin lag en botones, cápsulas y OSD'
+                            : 'Solo la barra inferior y el mini-reproductor usan cristal',
                         valor: _config.aplicarEnBotonesReproductor,
                         alCambiar: (val) => _confirmar(
                           _config.copyWith(aplicarEnBotonesReproductor: val),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+
+                  // 3.5 Opción avanzada: desenfoque gaussiano real GPU (desactivado por defecto)
+                  Opacity(
+                    opacity: _config.activo ? 1.0 : 0.45,
+                    child: IgnorePointer(
+                      ignoring: !_config.activo,
+                      child: _CajaInterruptorGlass(
+                        titulo: 'Desenfoque real (GPU)',
+                        subtitulo: _config.desenfoqueRealGpu
+                            ? 'Blur gaussiano activo en barra y mini-reproductor (más carga GPU)'
+                            : 'Desactivado (recomendado) · Máxima fluidez a 120/144 Hz',
+                        valor: _config.desenfoqueRealGpu,
+                        alCambiar: (val) => _confirmar(
+                          _config.copyWith(desenfoqueRealGpu: val),
                         ),
                       ),
                     ),

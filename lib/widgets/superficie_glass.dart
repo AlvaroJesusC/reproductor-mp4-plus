@@ -5,23 +5,18 @@ import 'package:flutter/material.dart';
 import '../modelos/modelo_config_glassmorphism.dart';
 import '../servicios/servicio_preferencias.dart';
 
-/// Superficie reutilizable de **Glassmorphism** (vidrio esmerilado) optimizada
-/// para pantallas de 60/120/144 Hz sin artefactos ni lag sobre video.
+/// Superficie reutilizable de **Glassmorphism** optimizada para fluidez real
+/// de 60/120/144 Hz sin caídas de FPS ni artefactos en Android.
 ///
-/// Estrategia híbrida de cero lag:
-/// - **Desactivado:** omite por completo `BackdropFilter` y `Clip*`, pintando
-///   un `DecoratedBox` ligero de respaldo.
-/// - **Botones y OSD del reproductor (`esBotonReproductor: true`):** usa
-///   **cristal óptico sin `BackdropFilter`** (gradiente especular translúcido +
-///   borde luminoso). Esto elimina dos problemas reales en Android/Flutter:
-///   1. El parpadeo/salto visual que produce `BackdropFilter` dentro de
-///      `AnimatedOpacity` / `FadeTransition` al aparecer los controles.
-///   2. El cuello de botella GPU de ejecutar múltiples blurs en tiempo real
-///      sobre una textura de video en movimiento a 60/120/144 FPS.
-/// - **Barra inferior y mini-reproductor (`esBotonReproductor: false`):** usa
-///   `BackdropFilter` real ligero (`sigma` acotado a `3.7–10.5`,
-///   `TileMode.clamp` para evitar halos en los bordes) aislado en
-///   `RepaintBoundary`.
+/// - **Desactivado:** pinta únicamente un `DecoratedBox` de respaldo sin
+///   `BackdropFilter` ni capas extra.
+/// - **Cristal fluido 144 Hz (por defecto):** usa un único `DecoratedBox` con
+///   translucidez calibrada, gradiente especular de cristal y borde luminoso
+///   (**0 `BackdropFilter`**, **0 cortes de render pass GPU** y sin recortes
+///   redundantes en botones del reproductor).
+/// - **Desenfoque real GPU (opcional, solo barra/mini-reproductor):** cuando
+///   [ConfigGlassmorphism.desenfoqueRealGpu] está activado explícitamente,
+///   monta `BackdropFilter` con `sigma` ligero (`2.9–8.0`) y `TileMode.clamp`.
 class SuperficieGlass extends StatelessWidget {
   final Widget child;
   final BorderRadiusGeometry? borderRadius;
@@ -30,13 +25,13 @@ class SuperficieGlass extends StatelessWidget {
   final double? width;
   final double? height;
 
-  /// Si es `true`, obedece también [ConfigGlassmorphism.aplicarEnBotonesReproductor]
-  /// y renderiza cristal óptico 144Hz (sin `BackdropFilter`) para evitar lag y
-  /// artefactos al desvanecer controles sobre la textura de video.
+  /// Si es `true`, obedece [ConfigGlassmorphism.aplicarEnBotonesReproductor] y
+  /// nunca monta `BackdropFilter` para evitar lag y parpadeos al desvanecer
+  /// controles sobre la textura de video.
   final bool esBotonReproductor;
 
-  /// Permite forzar o desactivar el `BackdropFilter` real. Por defecto se usa
-  /// únicamente fuera de botones del reproductor (`!esBotonReproductor`).
+  /// Permite forzar o desactivar explícitamente el `BackdropFilter` real.
+  /// Si es `null`, sigue [ConfigGlassmorphism.usaBlurRealPara].
   final bool? usarBlurReal;
 
   /// Color base del tinte del vidrio (sin alfa). Se combina con la intensidad.
@@ -66,10 +61,12 @@ class SuperficieGlass extends StatelessWidget {
   /// Permite inyectar una configuración explícita (vista previa en Ajustes o pruebas).
   final ConfigGlassmorphism? configOverride;
 
-  /// Desactiva el `RepaintBoundary` interno si el padre ya proporciona uno.
+  /// Conservado por compatibilidad; en modo óptico no se crean capas extra.
   final bool aislarRepintado;
 
-  /// Si es `true`, aplica el mismo `borderRadius` al recorte interno del contenido.
+  /// Si es `true`, recorta el contenido al `borderRadius` cuando es necesario
+  /// (p. ej. el mini-reproductor con barra de progreso inferior). En botones del
+  /// reproductor se omite el recorte extra para evitar máscaras GPU innecesarias.
   final bool recortarContenido;
 
   const SuperficieGlass({
@@ -95,11 +92,11 @@ class SuperficieGlass extends StatelessWidget {
     this.recortarContenido = true,
   });
 
-  Widget _envolverRecorte(
+  Widget _envolverRecorteSiNecesario(
     Widget contenido,
     BorderRadiusGeometry radioEfectivo,
   ) {
-    if (!recortarContenido) return contenido;
+    if (!recortarContenido || esBotonReproductor) return contenido;
     if (esCircular) return ClipOval(child: contenido);
     if (radioEfectivo == BorderRadius.zero) return contenido;
     return ClipRRect(borderRadius: radioEfectivo, child: contenido);
@@ -128,7 +125,7 @@ class SuperficieGlass extends StatelessWidget {
       );
       return DecoratedBox(
         decoration: decoracionRespaldo,
-        child: _envolverRecorte(cajaContenido, radioEfectivo),
+        child: _envolverRecorteSiNecesario(cajaContenido, radioEfectivo),
       );
     }
 
@@ -141,45 +138,81 @@ class SuperficieGlass extends StatelessWidget {
         );
     final alfaTinte = (config.factorTinteFondo * multiplicadorTinte).clamp(
       0.18,
-      0.78,
+      0.82,
     );
     final reflejoAlfa = config.opacidadReflejo;
-    final aplicarBlurReal = usarBlurReal ?? !esBotonReproductor;
+    final aplicarBlurReal =
+        usarBlurReal ??
+        config.usaBlurRealPara(esBotonReproductor: esBotonReproductor);
 
-    // 1. MODO CRISTAL ÓPTICO 144Hz (Botones y OSD sobre video: 0 BackdropFilter, 0 lag, 0 parpadeo)
+    // 1. CRISTAL ÓPTICO FLUIDO 144 Hz (0 BackdropFilter, 0 cortes de render pass GPU)
     if (!aplicarBlurReal) {
-      final tinteBase = colorTinte.withValues(
-        alpha: (alfaTinte * 1.08).clamp(0.24, 0.72),
-      );
-      final brilloSuperior = Color.alphaBlend(
-        Colors.white.withValues(alpha: (reflejoAlfa * 1.25).clamp(0.10, 0.26)),
-        tinteBase,
-      );
-      final brilloInferior = Color.alphaBlend(
-        Colors.white.withValues(alpha: (reflejoAlfa * 0.42).clamp(0.03, 0.10)),
-        colorTinte.withValues(alpha: (alfaTinte * 0.96).clamp(0.20, 0.68)),
-      );
-
-      final decoracionOptica = BoxDecoration(
-        shape: esCircular ? BoxShape.circle : BoxShape.rectangle,
-        borderRadius: esCircular ? null : radioEfectivo,
-        gradient: LinearGradient(
+      final esBarraSinRadio = !esCircular && radioEfectivo == BorderRadius.zero;
+      final LinearGradient gradienteOptico;
+      if (esBarraSinRadio) {
+        // Barra inferior translúcida esmerilada: brillo suave arriba + cuerpo oscuro legible
+        final alfaSuperior = (0.68 + (config.intensidad * 0.14)).clamp(
+          0.66,
+          0.84,
+        );
+        final alfaInferior = (0.82 + (config.intensidad * 0.10)).clamp(
+          0.80,
+          0.93,
+        );
+        gradienteOptico = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0.0, 0.36, 1.0],
+          colors: [
+            Color.alphaBlend(
+              Colors.white.withValues(
+                alpha: (reflejoAlfa * 0.85).clamp(0.06, 0.16),
+              ),
+              colorTinte.withValues(alpha: alfaSuperior),
+            ),
+            colorTinte.withValues(alpha: ((alfaSuperior + alfaInferior) / 2)),
+            colorTinte.withValues(alpha: alfaInferior),
+          ],
+        );
+      } else {
+        final tinteBase = colorTinte.withValues(
+          alpha: (alfaTinte * 1.08).clamp(0.26, 0.78),
+        );
+        final brilloSuperior = Color.alphaBlend(
+          Colors.white.withValues(
+            alpha: (reflejoAlfa * 1.25).clamp(0.10, 0.26),
+          ),
+          tinteBase,
+        );
+        final brilloInferior = Color.alphaBlend(
+          Colors.white.withValues(
+            alpha: (reflejoAlfa * 0.42).clamp(0.03, 0.10),
+          ),
+          colorTinte.withValues(alpha: (alfaTinte * 0.96).clamp(0.22, 0.74)),
+        );
+        gradienteOptico = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           stops: const [0.0, 0.48, 1.0],
           colors: [brilloSuperior, tinteBase, brilloInferior],
-        ),
+        );
+      }
+
+      final decoracionOptica = BoxDecoration(
+        shape: esCircular ? BoxShape.circle : BoxShape.rectangle,
+        borderRadius: esCircular ? null : radioEfectivo,
+        gradient: gradienteOptico,
         border: bordeEfectivo,
         boxShadow: sombras,
       );
 
       return DecoratedBox(
         decoration: decoracionOptica,
-        child: _envolverRecorte(cajaContenido, radioEfectivo),
+        child: _envolverRecorteSiNecesario(cajaContenido, radioEfectivo),
       );
     }
 
-    // 2. MODO VIDRIO REAL GPU (Barra inferior y mini-reproductor: 1 solo blur ligero + TileMode.clamp)
+    // 2. DESENFOQUE REAL GPU (opt-in explícito, solo barra/mini-reproductor)
     final sigma = config.sigmaBlur;
     final capaCristal = BackdropFilter(
       filter: ImageFilter.blur(
@@ -214,18 +247,17 @@ class SuperficieGlass extends StatelessWidget {
               ? ClipRect(child: capaCristal)
               : ClipRRect(borderRadius: radioEfectivo, child: capaCristal));
 
-    final Widget conSombra = (sombras != null && sombras!.isNotEmpty)
-        ? DecoratedBox(
-            decoration: BoxDecoration(
-              shape: esCircular ? BoxShape.circle : BoxShape.rectangle,
-              borderRadius: esCircular ? null : radioEfectivo,
-              boxShadow: sombras,
-            ),
-            child: recortado,
-          )
-        : recortado;
-
-    return aislarRepintado ? RepaintBoundary(child: conSombra) : conSombra;
+    if (sombras != null && sombras!.isNotEmpty) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          shape: esCircular ? BoxShape.circle : BoxShape.rectangle,
+          borderRadius: esCircular ? null : radioEfectivo,
+          boxShadow: sombras,
+        ),
+        child: recortado,
+      );
+    }
+    return recortado;
   }
 
   @override

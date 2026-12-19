@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_capitulo_video.dart';
+import '../../modelos/modelo_config_glassmorphism.dart';
 import '../../modelos/modelo_opciones_reproduccion.dart';
 import '../../modelos/modelo_video.dart';
 import '../../servicios/servicio_preferencias.dart';
@@ -210,33 +211,48 @@ class ControlesReproductor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<EstiloControlesReproductor>(
-      valueListenable: ServicioPreferencias.estiloControlesReproductorNotifier,
-      builder: (context, estilo, _) {
-        if (estilo.esMinimalista) {
-          return _construirHudMinimalista(context, estilo);
-        }
-        return DecoratedBox(
-          decoration: _degradadoEstandar,
-          child: SafeArea(
-            child: Column(
-              children: [
-                // 1. BARRA SUPERIOR (Regresar, Título, Hora/Batería, Favorito, Screenshot, Sleep Timer)
-                RepaintBoundary(child: _construirBarraSuperior(context)),
+    return ValueListenableBuilder<ConfigGlassmorphism>(
+      valueListenable: ServicioPreferencias.configGlassmorphismNotifier,
+      builder: (context, configGlass, _) {
+        return ValueListenableBuilder<EstiloControlesReproductor>(
+          valueListenable:
+              ServicioPreferencias.estiloControlesReproductorNotifier,
+          builder: (context, estilo, _) {
+            if (estilo.esMinimalista) {
+              return _construirHudMinimalista(context, estilo, configGlass);
+            }
+            return DecoratedBox(
+              decoration: _degradadoEstandar,
+              child: SafeArea(
+                maintainBottomViewPadding: true,
+                child: Column(
+                  children: [
+                    // 1. BARRA SUPERIOR (Regresar, Título, Hora/Batería, Favorito, Screenshot, Sleep Timer)
+                    RepaintBoundary(
+                      child: _construirBarraSuperior(context, configGlass),
+                    ),
 
-                // 1.5 INSIGNIAS DE ESTADO ACTIVO (Velocidad, Boost, Modo Noche, Bucle A-B, Zoom)
-                RepaintBoundary(child: _construirBadgesEstadoHud()),
+                    // 1.5 INSIGNIAS DE ESTADO ACTIVO (Velocidad, Boost, Modo Noche, Bucle A-B, Zoom)
+                    RepaintBoundary(
+                      child: _construirBadgesEstadoHud(configGlass),
+                    ),
 
-                // 2. CONTROLES CENTRALES DESTACADOS (Anterior, -10s, Play/Pause 60px, +10s, Siguiente)
-                Expanded(
-                  child: RepaintBoundary(child: _construirControlesCentrales()),
+                    // 2. CONTROLES CENTRALES DESTACADOS (Anterior, -10s, Play/Pause 60px, +10s, Siguiente)
+                    Expanded(
+                      child: RepaintBoundary(
+                        child: _construirControlesCentrales(configGlass),
+                      ),
+                    ),
+
+                    // 3. PANEL DE CONTROLES INFERIORES (TIMELINE + BOTONERA LIMPIA)
+                    RepaintBoundary(
+                      child: _construirPanelInferior(context, configGlass),
+                    ),
+                  ],
                 ),
-
-                // 3. PANEL DE CONTROLES INFERIORES (TIMELINE + BOTONERA LIMPIA)
-                RepaintBoundary(child: _construirPanelInferior(context)),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -247,6 +263,7 @@ class ControlesReproductor extends StatelessWidget {
   Widget _construirHudMinimalista(
     BuildContext context,
     EstiloControlesReproductor estilo,
+    ConfigGlassmorphism configGlass,
   ) {
     final usaRielLateral = estilo.usaRielLateral;
     final tieneEstadoEspecial = _hayEstadoEspecialActivo;
@@ -254,12 +271,14 @@ class ControlesReproductor extends StatelessWidget {
     return DecoratedBox(
       decoration: _degradadoMinimalista,
       child: SafeArea(
+        maintainBottomViewPadding: true,
         child: Column(
           children: [
             // 1. BARRA SUPERIOR MÍNIMA (Regresar + Título + [••• solo sin riel lateral])
             RepaintBoundary(
               child: _BarraSuperiorMinimalista(
                 tituloVideo: tituloVideo,
+                configGlass: configGlass,
                 alRegresar: alRegresar,
                 mostrarBotonOpciones: !usaRielLateral,
                 tieneEstadoEspecial: tieneEstadoEspecial,
@@ -276,6 +295,7 @@ class ControlesReproductor extends StatelessWidget {
                     child: RepaintBoundary(
                       child: _BotonPlayPauseAislado(
                         estadoReproduccion: estadoReproduccion,
+                        configGlass: configGlass,
                         alAlternarPlayPause: alAlternarPlayPause,
                         tamano: 54,
                         estiloMinimalista: true,
@@ -289,6 +309,7 @@ class ControlesReproductor extends StatelessWidget {
                         padding: const EdgeInsetsDirectional.only(end: 10),
                         child: RepaintBoundary(
                           child: _RielLateralMinimalista(
+                            configGlass: configGlass,
                             esPantallaCompletaHorizontal:
                                 esPantallaCompletaHorizontal,
                             tieneEstadoEspecial: tieneEstadoEspecial,
@@ -310,6 +331,7 @@ class ControlesReproductor extends StatelessWidget {
                 padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 12, 8),
                 child: _BarraProgresoAislada(
                   estadoProgreso: estadoProgreso,
+                  configGlass: configGlass,
                   capitulosNotifier: capitulosNotifier,
                   controladorVistaPrevia: controladorVistaPrevia,
                   esHorizontal: esPantallaCompletaHorizontal,
@@ -327,6 +349,7 @@ class ControlesReproductor extends StatelessWidget {
                           tooltip: esPantallaCompletaHorizontal
                               ? 'Modo vertical'
                               : 'Pantalla completa',
+                          configGlass: configGlass,
                           tamano: 36,
                           tamanoIcono: 21,
                           alPresionar: alAlternarOrientacion,
@@ -341,12 +364,16 @@ class ControlesReproductor extends StatelessWidget {
   }
 
   /// Barra superior con botones rápidos y título del video.
-  Widget _construirBarraSuperior(BuildContext context) {
+  Widget _construirBarraSuperior(
+    BuildContext context,
+    ConfigGlassmorphism configGlass,
+  ) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Row(
         children: [
           SuperficieGlass(
+            configOverride: configGlass,
             borderRadius: BorderRadius.circular(10),
             esBotonReproductor: true,
             multiplicadorTinte: 0.92,
@@ -370,6 +397,7 @@ class ControlesReproductor extends StatelessWidget {
           if (alMinimizar != null) ...[
             const SizedBox(width: 8),
             SuperficieGlass(
+              configOverride: configGlass,
               borderRadius: BorderRadius.circular(10),
               esBotonReproductor: true,
               multiplicadorTinte: 0.92,
@@ -404,16 +432,22 @@ class ControlesReproductor extends StatelessWidget {
                 fontSize: 15.5,
                 fontWeight: FontWeight.w500,
                 letterSpacing: 0.2,
-                shadows: [Shadow(color: Colors.black87, blurRadius: 8)],
+                shadows: [
+                  Shadow(
+                    color: Colors.black87,
+                    offset: Offset(0, 1),
+                    blurRadius: 3,
+                  ),
+                ],
               ),
             ),
           ),
 
           // Indicador discreto de hora y batería en pantalla completa horizontal
           if (esPantallaCompletaHorizontal)
-            const Padding(
-              padding: EdgeInsetsDirectional.only(end: 6),
-              child: _IndicadorHoraBateriaHud(),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: _IndicadorHoraBateriaHud(configGlass: configGlass),
             ),
 
           // Acciones rápidas agrupadas en cápsula de cristal (Favorito, Captura HD, Sleep Timer)
@@ -421,6 +455,7 @@ class ControlesReproductor extends StatelessWidget {
               alCapturarPantalla != null ||
               alMostrarTemporizadorApagado != null)
             SuperficieGlass(
+              configOverride: configGlass,
               borderRadius: BorderRadius.circular(18),
               esBotonReproductor: true,
               aislarRepintado: false,
@@ -490,7 +525,7 @@ class ControlesReproductor extends StatelessWidget {
     );
   }
 
-  Widget _construirBadgesEstadoHud() {
+  Widget _construirBadgesEstadoHud(ConfigGlassmorphism configGlass) {
     return ValueListenableBuilder<bool>(
       valueListenable: ServicioPreferencias.badgesEstadoHudNotifier,
       builder: (context, badgesActivos, _) {
@@ -503,6 +538,7 @@ class ControlesReproductor extends StatelessWidget {
               icono: Icons.speed_rounded,
               etiqueta: '${velocidadActual}x',
               color: ColoresApp.acentoPrimario,
+              configGlass: configGlass,
               alPresionar: alMostrarModalVelocidad,
             ),
           );
@@ -514,6 +550,7 @@ class ControlesReproductor extends StatelessWidget {
               etiqueta:
                   'Boost ${(boostAudioActual * 100).round().clamp(100, 200)}%',
               color: ColoresApp.acentoBoost,
+              configGlass: configGlass,
               alPresionar: alMostrarAmplificadorAudio,
             ),
           );
@@ -524,6 +561,7 @@ class ControlesReproductor extends StatelessWidget {
               icono: Icons.nightlight_round,
               etiqueta: 'Noche',
               color: ColoresApp.acentoAzul,
+              configGlass: configGlass,
               alPresionar: alMostrarAmplificadorAudio ??
                   (alCambiarModoNoche != null
                       ? () => alCambiarModoNoche!(false)
@@ -537,6 +575,7 @@ class ControlesReproductor extends StatelessWidget {
               icono: Icons.repeat_rounded,
               etiqueta: 'A-B',
               color: ColoresApp.acentoAmbar,
+              configGlass: configGlass,
               alPresionar: alLimpiarBucle,
             ),
           );
@@ -547,6 +586,7 @@ class ControlesReproductor extends StatelessWidget {
               icono: Icons.zoom_in_rounded,
               etiqueta: 'Zoom',
               color: ColoresApp.acentoVerde,
+              configGlass: configGlass,
               alPresionar: alRestablecerZoom,
             ),
           );
@@ -570,7 +610,7 @@ class ControlesReproductor extends StatelessWidget {
   }
 
   /// Hub central de reproducción con Play/Pausa grande y saltos de 10s y videos.
-  Widget _construirControlesCentrales() {
+  Widget _construirControlesCentrales(ConfigGlassmorphism configGlass) {
     return Center(
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -581,6 +621,7 @@ class ControlesReproductor extends StatelessWidget {
             _BotonCircularGlass(
               icono: Icons.skip_previous_rounded,
               tooltip: 'Video anterior',
+              configGlass: configGlass,
               tamano: 42,
               tamanoIcono: 26,
               habilitado: hayAnterior,
@@ -593,6 +634,7 @@ class ControlesReproductor extends StatelessWidget {
           _BotonCircularGlass(
             icono: Icons.replay_10_rounded,
             tooltip: 'Retroceder 10s',
+            configGlass: configGlass,
             tamano: 46,
             tamanoIcono: 28,
             alPresionar: alSaltarAtras,
@@ -602,6 +644,7 @@ class ControlesReproductor extends StatelessWidget {
           // Play / Pause central destacado
           _BotonPlayPauseAislado(
             estadoReproduccion: estadoReproduccion,
+            configGlass: configGlass,
             alAlternarPlayPause: alAlternarPlayPause,
             tamano: 60,
           ),
@@ -611,6 +654,7 @@ class ControlesReproductor extends StatelessWidget {
           _BotonCircularGlass(
             icono: Icons.forward_10_rounded,
             tooltip: 'Adelantar 10s',
+            configGlass: configGlass,
             tamano: 46,
             tamanoIcono: 28,
             alPresionar: alSaltarAdelante,
@@ -622,6 +666,7 @@ class ControlesReproductor extends StatelessWidget {
             _BotonCircularGlass(
               icono: Icons.skip_next_rounded,
               tooltip: 'Siguiente video',
+              configGlass: configGlass,
               tamano: 42,
               tamanoIcono: 26,
               habilitado: haySiguiente,
@@ -634,7 +679,10 @@ class ControlesReproductor extends StatelessWidget {
   }
 
   /// Panel inferior completo con barra de tiempo y todos los controles agrupados abajo.
-  Widget _construirPanelInferior(BuildContext context) {
+  Widget _construirPanelInferior(
+    BuildContext context,
+    ConfigGlassmorphism configGlass,
+  ) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
       child: Column(
@@ -643,6 +691,7 @@ class ControlesReproductor extends StatelessWidget {
           // FILA 1: TIEMPOS Y BARRA DE PROGRESO (Aislado reactivamente)
           _BarraProgresoAislada(
             estadoProgreso: estadoProgreso,
+            configGlass: configGlass,
             capitulosNotifier: capitulosNotifier,
             controladorVistaPrevia: controladorVistaPrevia,
             esHorizontal: esPantallaCompletaHorizontal,
@@ -655,19 +704,23 @@ class ControlesReproductor extends StatelessWidget {
           const SizedBox(height: 4),
 
           // FILA 2: BOTONERA DE CONTROLES INFERIORES LIMPIA
-          _construirFilaBotonera(context),
+          _construirFilaBotonera(context, configGlass),
         ],
       ),
     );
   }
 
-  Widget _construirFilaBotonera(BuildContext context) {
+  Widget _construirFilaBotonera(
+    BuildContext context,
+    ConfigGlassmorphism configGlass,
+  ) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         // LADO IZQUIERDO: Cápsula Glass con Subtítulos, Playlist y Bloqueo
         SuperficieGlass(
+          configOverride: configGlass,
           borderRadius: BorderRadius.circular(22),
           esBotonReproductor: true,
           aislarRepintado: false,
@@ -730,6 +783,7 @@ class ControlesReproductor extends StatelessWidget {
 
         // LADO DERECHO: Cápsula Glass con Aspecto, Pantalla Completa y Más Opciones (•••)
         SuperficieGlass(
+          configOverride: configGlass,
           borderRadius: BorderRadius.circular(22),
           esBotonReproductor: true,
           aislarRepintado: false,
@@ -815,6 +869,7 @@ class _BarraProgresoAislada extends StatelessWidget {
   );
 
   final ValueNotifier<EstadoProgresoReproductor> estadoProgreso;
+  final ConfigGlassmorphism configGlass;
   final ValueNotifier<List<CapituloVideo>>? capitulosNotifier;
   final ControladorVistaPreviaScrubber? controladorVistaPrevia;
   final bool esHorizontal;
@@ -827,6 +882,7 @@ class _BarraProgresoAislada extends StatelessWidget {
 
   const _BarraProgresoAislada({
     required this.estadoProgreso,
+    required this.configGlass,
     this.capitulosNotifier,
     this.controladorVistaPrevia,
     this.esHorizontal = false,
@@ -842,78 +898,85 @@ class _BarraProgresoAislada extends StatelessWidget {
   Widget build(BuildContext context) {
     final separacion = modoCompacto ? 6.0 : 8.0;
     final tamanoFuente = modoCompacto ? 12.0 : 13.0;
+    final sliderTheme = modoCompacto ? _temaSliderCompacto : _temaSliderEstandar;
 
     return RepaintBoundary(
-      child: ValueListenableBuilder<EstadoProgresoReproductor>(
-        valueListenable: estadoProgreso,
-        builder: (context, estado, _) {
-          final duracionTotalMs = estado.duracionMs;
-          final posicionActualMs = estado.posicionMs;
-          final posicionBufferMs = estado.bufferMs;
-
-          final ratioBuffer = duracionTotalMs > 0
-              ? (posicionBufferMs / duracionTotalMs).clamp(0.0, 1.0)
-              : 0.0;
-          final valorProgreso = duracionTotalMs > 0
-              ? (posicionActualMs / duracionTotalMs).clamp(0.0, 1.0)
-              : 0.0;
-          final restanteMs = (duracionTotalMs - posicionActualMs).clamp(
-            0,
-            duracionTotalMs,
-          );
-
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (!modoCompacto && capitulosNotifier != null)
-                _PastillaCapituloActual(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!modoCompacto && capitulosNotifier != null)
+            ValueListenableBuilder<EstadoProgresoReproductor>(
+              valueListenable: estadoProgreso,
+              builder: (context, estado, _) {
+                return _PastillaCapituloActual(
                   capitulosNotifier: capitulosNotifier!,
-                  posicionMs: posicionActualMs,
+                  posicionMs: estado.posicionMs,
+                  configGlass: configGlass,
                   alPresionar: alMostrarModalCapitulos,
-                ),
-              Row(
-                children: [
-                  Text(
-                    ModeloVideo.formatearTiempo(posicionActualMs),
+                );
+              },
+            ),
+          Row(
+            children: [
+              // Tiempo transcurrido aislado
+              ValueListenableBuilder<EstadoProgresoReproductor>(
+                valueListenable: estadoProgreso,
+                builder: (context, estado, _) {
+                  return Text(
+                    ModeloVideo.formatearTiempo(estado.posicionMs),
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: tamanoFuente,
                       fontWeight: FontWeight.w600,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
-                  ),
-                  SizedBox(width: separacion),
+                  );
+                },
+              ),
+              SizedBox(width: separacion),
 
-                  // Barra de progreso (Slider) con separadores de capítulos y vista previa flotante
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        return Stack(
-                          clipBehavior: Clip.none,
-                          alignment: Alignment.centerLeft,
-                          children: [
-                            Listener(
-                              behavior: HitTestBehavior.translucent,
-                              onPointerDown: (evento) {
-                                controladorVistaPrevia?.registrarInicioPunteroY(
-                                  evento.position.dy,
-                                );
-                              },
-                              onPointerMove: (evento) {
-                                controladorVistaPrevia?.alMoverPuntero(
-                                  evento.position.dy,
-                                );
-                              },
-                              onPointerCancel: (_) {
-                                controladorVistaPrevia
-                                    ?.cancelarArrastreSiActivo();
-                              },
-                              child: SliderTheme(
-                                data: modoCompacto
-                                    ? _temaSliderCompacto
-                                    : _temaSliderEstandar,
-                                child: Slider(
+              // Barra de progreso (Slider): LayoutBuilder, Listener y Burbuja quedan FUERA
+              // del ValueListenableBuilder para no reconstruirse en cada tick ni al arrastrar a 144 Hz.
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        Listener(
+                          behavior: HitTestBehavior.translucent,
+                          onPointerDown: (evento) {
+                            controladorVistaPrevia?.registrarInicioPunteroY(
+                              evento.position.dy,
+                            );
+                          },
+                          onPointerMove: (evento) {
+                            controladorVistaPrevia?.alMoverPuntero(
+                              evento.position.dy,
+                            );
+                          },
+                          onPointerCancel: (_) {
+                            controladorVistaPrevia?.cancelarArrastreSiActivo();
+                          },
+                          child: SliderTheme(
+                            data: sliderTheme,
+                            child: ValueListenableBuilder<EstadoProgresoReproductor>(
+                              valueListenable: estadoProgreso,
+                              builder: (context, estado, _) {
+                                final duracionTotalMs = estado.duracionMs;
+                                final ratioBuffer = duracionTotalMs > 0
+                                    ? (estado.bufferMs / duracionTotalMs).clamp(
+                                        0.0,
+                                        1.0,
+                                      )
+                                    : 0.0;
+                                final valorProgreso = duracionTotalMs > 0
+                                    ? (estado.posicionMs / duracionTotalMs)
+                                          .clamp(0.0, 1.0)
+                                    : 0.0;
+                                return Slider(
                                   value: valorProgreso,
                                   secondaryTrackValue: ratioBuffer,
                                   min: 0.0,
@@ -921,49 +984,67 @@ class _BarraProgresoAislada extends StatelessWidget {
                                   onChangeStart: alIniciarCambioProgreso,
                                   onChanged: alCambiarProgreso,
                                   onChangeEnd: alFinalizarCambioProgreso,
-                                ),
-                              ),
+                                );
+                              },
                             ),
-                            if (capitulosNotifier != null &&
-                                duracionTotalMs > 0)
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: ValueListenableBuilder<
-                                    List<CapituloVideo>
+                          ),
+                        ),
+                        if (capitulosNotifier != null)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: ValueListenableBuilder<List<CapituloVideo>>(
+                                valueListenable: capitulosNotifier!,
+                                builder: (context, capitulos, _) {
+                                  if (capitulos.length <= 1) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return ValueListenableBuilder<
+                                    EstadoProgresoReproductor
                                   >(
-                                    valueListenable: capitulosNotifier!,
-                                    builder: (context, capitulos, _) {
-                                      if (capitulos.length <= 1) {
+                                    valueListenable: estadoProgreso,
+                                    builder: (context, estado, _) {
+                                      if (estado.duracionMs <= 0) {
                                         return const SizedBox.shrink();
                                       }
                                       return CustomPaint(
                                         painter: _PintorMarcadoresCapitulos(
                                           capitulos: capitulos,
-                                          duracionTotalMs: duracionTotalMs,
+                                          duracionTotalMs: estado.duracionMs,
                                         ),
                                       );
                                     },
-                                  ),
-                                ),
+                                  );
+                                },
                               ),
-                            if (controladorVistaPrevia != null)
-                              BurbujaVistaPreviaScrubber(
-                                controlador: controladorVistaPrevia!,
-                                anchoPista: constraints.maxWidth,
-                                esHorizontal: esHorizontal,
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                  SizedBox(width: separacion),
+                            ),
+                          ),
+                        if (controladorVistaPrevia != null)
+                          BurbujaVistaPreviaScrubber(
+                            controlador: controladorVistaPrevia!,
+                            anchoPista: constraints.maxWidth,
+                            esHorizontal: esHorizontal,
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+              SizedBox(width: separacion),
 
-                  // Tiempo restante o duración total (tocable para alternar al instante)
-                  ValueListenableBuilder<bool>(
-                    valueListenable:
-                        ServicioPreferencias.mostrarTiempoRestanteNotifier,
-                    builder: (context, mostrarRestante, _) {
+              // Tiempo restante o duración total aislado
+              ValueListenableBuilder<bool>(
+                valueListenable:
+                    ServicioPreferencias.mostrarTiempoRestanteNotifier,
+                builder: (context, mostrarRestante, _) {
+                  return ValueListenableBuilder<EstadoProgresoReproductor>(
+                    valueListenable: estadoProgreso,
+                    builder: (context, estado, _) {
+                      final duracionTotalMs = estado.duracionMs;
+                      final restanteMs =
+                          (duracionTotalMs - estado.posicionMs).clamp(
+                            0,
+                            duracionTotalMs,
+                          );
                       final textoTiempo = duracionTotalMs > 0
                           ? (mostrarRestante
                                 ? '- ${ModeloVideo.formatearTiempo(restanteMs)}'
@@ -1004,16 +1085,16 @@ class _BarraProgresoAislada extends StatelessWidget {
                         ),
                       );
                     },
-                  ),
-                  if (accionFinal != null) ...[
-                    const SizedBox(width: 2),
-                    accionFinal!,
-                  ],
-                ],
+                  );
+                },
               ),
+              if (accionFinal != null) ...[
+                const SizedBox(width: 2),
+                accionFinal!,
+              ],
             ],
-          );
-        },
+          ),
+        ],
       ),
     );
   }
@@ -1022,11 +1103,13 @@ class _BarraProgresoAislada extends StatelessWidget {
 class _PastillaCapituloActual extends StatelessWidget {
   final ValueNotifier<List<CapituloVideo>> capitulosNotifier;
   final int posicionMs;
+  final ConfigGlassmorphism configGlass;
   final VoidCallback? alPresionar;
 
   const _PastillaCapituloActual({
     required this.capitulosNotifier,
     required this.posicionMs,
+    required this.configGlass,
     this.alPresionar,
   });
 
@@ -1051,6 +1134,7 @@ class _PastillaCapituloActual extends StatelessWidget {
                 button: alPresionar != null,
                 label: 'Capítulo actual: ${cap.titulo}',
                 child: SuperficieGlass(
+                  configOverride: configGlass,
                   borderRadius: BorderRadius.circular(8),
                   esBotonReproductor: true,
                   aislarRepintado: false,
@@ -1119,12 +1203,14 @@ class _InsigniaEstadoHud extends StatelessWidget {
   final IconData icono;
   final String etiqueta;
   final Color color;
+  final ConfigGlassmorphism configGlass;
   final VoidCallback? alPresionar;
 
   const _InsigniaEstadoHud({
     required this.icono,
     required this.etiqueta,
     required this.color,
+    required this.configGlass,
     this.alPresionar,
   });
 
@@ -1134,6 +1220,7 @@ class _InsigniaEstadoHud extends StatelessWidget {
       button: alPresionar != null,
       label: etiqueta,
       child: SuperficieGlass(
+        configOverride: configGlass,
         borderRadius: BorderRadius.circular(10),
         esBotonReproductor: true,
         aislarRepintado: false,
@@ -1179,7 +1266,9 @@ class _InsigniaEstadoHud extends StatelessWidget {
 /// Muestra la hora actual y el porcentaje de batería en pantalla completa inmersiva.
 /// Se actualiza solo cada 30 segundos y únicamente cuando el ajuste está activado.
 class _IndicadorHoraBateriaHud extends StatefulWidget {
-  const _IndicadorHoraBateriaHud();
+  final ConfigGlassmorphism configGlass;
+
+  const _IndicadorHoraBateriaHud({required this.configGlass});
 
   @override
   State<_IndicadorHoraBateriaHud> createState() =>
@@ -1260,6 +1349,7 @@ class _IndicadorHoraBateriaHudState extends State<_IndicadorHoraBateriaHud> {
             (_bateria.porcentaje ?? 100) <= 15;
 
         return SuperficieGlass(
+          configOverride: widget.configGlass,
           borderRadius: BorderRadius.circular(8),
           esBotonReproductor: true,
           aislarRepintado: false,
@@ -1321,12 +1411,12 @@ class _PintorMarcadoresCapitulos extends CustomPainter {
   final List<CapituloVideo> capitulos;
   final int duracionTotalMs;
 
-  final Paint _pinturaMarca = Paint()
+  static final Paint _pinturaMarca = Paint()
     ..color = Colors.white.withValues(alpha: 0.85)
     ..strokeWidth = 1.8
     ..strokeCap = StrokeCap.round;
 
-  final Paint _pinturaSombra = Paint()
+  static final Paint _pinturaSombra = Paint()
     ..color = Colors.black.withValues(alpha: 0.65)
     ..strokeWidth = 3.2
     ..strokeCap = StrokeCap.round;
@@ -1366,12 +1456,14 @@ class _PintorMarcadoresCapitulos extends CustomPainter {
 /// Solo se redibuja cuando cambia el estado de reproducción o buffering.
 class _BotonPlayPauseAislado extends StatelessWidget {
   final ValueNotifier<EstadoReproduccionVideo> estadoReproduccion;
+  final ConfigGlassmorphism configGlass;
   final VoidCallback alAlternarPlayPause;
   final double tamano;
   final bool estiloMinimalista;
 
   const _BotonPlayPauseAislado({
     required this.estadoReproduccion,
+    required this.configGlass,
     required this.alAlternarPlayPause,
     this.tamano = 58.0,
     this.estiloMinimalista = false,
@@ -1399,6 +1491,7 @@ class _BotonPlayPauseAislado extends StatelessWidget {
           button: true,
           label: estado.reproduciendo ? 'Pausar' : 'Reproducir',
           child: SuperficieGlass(
+            configOverride: configGlass,
             esCircular: true,
             esBotonReproductor: true,
             aislarRepintado: false,
@@ -1418,9 +1511,9 @@ class _BotonPlayPauseAislado extends StatelessWidget {
             ),
             sombras: const [
               BoxShadow(
-                color: Colors.black45,
-                blurRadius: 10,
-                offset: Offset(0, 2),
+                color: Color(0x55000000),
+                blurRadius: 4,
+                offset: Offset(0, 1),
               ),
             ],
             child: Material(
@@ -1452,6 +1545,7 @@ class _BotonPlayPauseAislado extends StatelessWidget {
 /// opcionalmente un botón de opciones cuando no se usa riel lateral.
 class _BarraSuperiorMinimalista extends StatelessWidget {
   final String tituloVideo;
+  final ConfigGlassmorphism configGlass;
   final VoidCallback alRegresar;
   final bool mostrarBotonOpciones;
   final bool tieneEstadoEspecial;
@@ -1459,6 +1553,7 @@ class _BarraSuperiorMinimalista extends StatelessWidget {
 
   const _BarraSuperiorMinimalista({
     required this.tituloVideo,
+    required this.configGlass,
     required this.alRegresar,
     required this.mostrarBotonOpciones,
     required this.tieneEstadoEspecial,
@@ -1475,6 +1570,7 @@ class _BarraSuperiorMinimalista extends StatelessWidget {
             button: true,
             label: 'Regresar',
             child: SuperficieGlass(
+              configOverride: configGlass,
               esCircular: true,
               esBotonReproductor: true,
               multiplicadorTinte: 0.82,
@@ -1513,7 +1609,13 @@ class _BarraSuperiorMinimalista extends StatelessWidget {
                 fontSize: 14.5,
                 fontWeight: FontWeight.w500,
                 letterSpacing: 0.15,
-                shadows: [Shadow(color: Colors.black87, blurRadius: 8)],
+                shadows: [
+                  Shadow(
+                    color: Colors.black87,
+                    offset: Offset(0, 1),
+                    blurRadius: 3,
+                  ),
+                ],
               ),
             ),
           ),
@@ -1522,6 +1624,7 @@ class _BarraSuperiorMinimalista extends StatelessWidget {
             _BotonRielLateral(
               icono: Icons.more_horiz_rounded,
               tooltip: 'Más opciones',
+              configGlass: configGlass,
               mostrarIndicadorActivo: tieneEstadoEspecial,
               conFondoCircular: true,
               alPresionar: alAbrirOpciones,
@@ -1536,6 +1639,7 @@ class _BarraSuperiorMinimalista extends StatelessWidget {
 /// Cápsula vertical translúcida acoplada al lateral derecho en el modo
 /// "Minimalista lateral". Usa DecoratedBox puro (sin BackdropFilter) para 144 Hz constantes.
 class _RielLateralMinimalista extends StatelessWidget {
+  final ConfigGlassmorphism configGlass;
   final bool esPantallaCompletaHorizontal;
   final bool tieneEstadoEspecial;
   final VoidCallback alMostrarModalPistas;
@@ -1544,6 +1648,7 @@ class _RielLateralMinimalista extends StatelessWidget {
   final VoidCallback alAbrirOpciones;
 
   const _RielLateralMinimalista({
+    required this.configGlass,
     required this.esPantallaCompletaHorizontal,
     required this.tieneEstadoEspecial,
     required this.alMostrarModalPistas,
@@ -1555,6 +1660,7 @@ class _RielLateralMinimalista extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SuperficieGlass(
+      configOverride: configGlass,
       borderRadius: BorderRadius.circular(22),
       esBotonReproductor: true,
       aislarRepintado: false,
@@ -1575,12 +1681,14 @@ class _RielLateralMinimalista extends StatelessWidget {
               _BotonRielLateral(
                 icono: Icons.subtitles_outlined,
                 tooltip: 'Subtítulos / Audio',
+                configGlass: configGlass,
                 alPresionar: alMostrarModalPistas,
               ),
               const SizedBox(height: 2),
               _BotonRielLateral(
                 icono: Icons.lock_outline_rounded,
                 tooltip: 'Bloquear pantalla',
+                configGlass: configGlass,
                 alPresionar: alAlternarBloqueo,
               ),
               const SizedBox(height: 2),
@@ -1591,12 +1699,14 @@ class _RielLateralMinimalista extends StatelessWidget {
                 tooltip: esPantallaCompletaHorizontal
                     ? 'Modo vertical'
                     : 'Pantalla completa',
+                configGlass: configGlass,
                 alPresionar: alAlternarOrientacion,
               ),
               const SizedBox(height: 2),
               _BotonRielLateral(
                 icono: Icons.more_horiz_rounded,
                 tooltip: 'Más opciones',
+                configGlass: configGlass,
                 mostrarIndicadorActivo: tieneEstadoEspecial,
                 alPresionar: alAbrirOpciones,
               ),
@@ -1611,6 +1721,7 @@ class _RielLateralMinimalista extends StatelessWidget {
 class _BotonRielLateral extends StatelessWidget {
   final IconData icono;
   final String tooltip;
+  final ConfigGlassmorphism configGlass;
   final bool mostrarIndicadorActivo;
   final bool conFondoCircular;
   final VoidCallback alPresionar;
@@ -1618,6 +1729,7 @@ class _BotonRielLateral extends StatelessWidget {
   const _BotonRielLateral({
     required this.icono,
     required this.tooltip,
+    required this.configGlass,
     this.mostrarIndicadorActivo = false,
     this.conFondoCircular = false,
     required this.alPresionar,
@@ -1653,34 +1765,35 @@ class _BotonRielLateral extends StatelessWidget {
       child: Semantics(
         button: true,
         label: tooltip,
-            child: conFondoCircular
-                ? SuperficieGlass(
-                    esCircular: true,
-                    esBotonReproductor: true,
-                    multiplicadorTinte: 0.82,
-                    grosorBorde: 0.85,
-                    colorRespaldo: Colors.black.withValues(alpha: 0.36),
-                    bordeRespaldo: Border.all(
-                      color: Colors.white.withValues(alpha: 0.12),
-                      width: 0.8,
-                    ),
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: alPresionar,
-                        customBorder: const CircleBorder(),
-                        child: contenido,
-                      ),
-                    ),
-                  )
-                : Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: alPresionar,
-                      borderRadius: BorderRadius.circular(19),
-                      child: contenido,
-                    ),
+        child: conFondoCircular
+            ? SuperficieGlass(
+                configOverride: configGlass,
+                esCircular: true,
+                esBotonReproductor: true,
+                multiplicadorTinte: 0.82,
+                grosorBorde: 0.85,
+                colorRespaldo: Colors.black.withValues(alpha: 0.36),
+                bordeRespaldo: Border.all(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  width: 0.8,
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: alPresionar,
+                    customBorder: const CircleBorder(),
+                    child: contenido,
                   ),
+                ),
+              )
+            : Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: alPresionar,
+                  borderRadius: BorderRadius.circular(19),
+                  child: contenido,
+                ),
+              ),
       ),
     );
   }
@@ -1690,6 +1803,7 @@ class _BotonRielLateral extends StatelessWidget {
 class _BotonCircularGlass extends StatelessWidget {
   final IconData icono;
   final String tooltip;
+  final ConfigGlassmorphism configGlass;
   final double tamano;
   final double tamanoIcono;
   final bool habilitado;
@@ -1698,6 +1812,7 @@ class _BotonCircularGlass extends StatelessWidget {
   const _BotonCircularGlass({
     required this.icono,
     required this.tooltip,
+    required this.configGlass,
     this.tamano = 44,
     this.tamanoIcono = 26,
     this.habilitado = true,
@@ -1714,6 +1829,7 @@ class _BotonCircularGlass extends StatelessWidget {
         enabled: habilitado,
         label: tooltip,
         child: SuperficieGlass(
+          configOverride: configGlass,
           esCircular: true,
           esBotonReproductor: true,
           aislarRepintado: false,

@@ -31,13 +31,41 @@ void main() {
       );
     });
 
-    test('activoPara respeta interruptor maestro y sub-interruptor de botones', () {
-      const todoActivo = ConfigGlassmorphism(
+    test('por defecto desactiva desenfoqueRealGpu para 144 Hz sin lag', () {
+      expect(ConfigGlassmorphism.porDefecto.activo, isTrue);
+      expect(ConfigGlassmorphism.porDefecto.desenfoqueRealGpu, isFalse);
+      expect(
+        ConfigGlassmorphism.porDefecto.usaBlurRealPara(
+          esBotonReproductor: false,
+        ),
+        isFalse,
+      );
+      expect(
+        ConfigGlassmorphism.porDefecto.usaBlurRealPara(
+          esBotonReproductor: true,
+        ),
+        isFalse,
+      );
+    });
+
+    test('activoPara y usaBlurRealPara respetan todos los interruptores', () {
+      const soloOptico = ConfigGlassmorphism(
         activo: true,
         aplicarEnBotonesReproductor: true,
+        desenfoqueRealGpu: false,
       );
-      expect(todoActivo.activoPara(esBotonReproductor: false), isTrue);
-      expect(todoActivo.activoPara(esBotonReproductor: true), isTrue);
+      expect(soloOptico.activoPara(esBotonReproductor: false), isTrue);
+      expect(soloOptico.activoPara(esBotonReproductor: true), isTrue);
+      expect(soloOptico.usaBlurRealPara(esBotonReproductor: false), isFalse);
+      expect(soloOptico.usaBlurRealPara(esBotonReproductor: true), isFalse);
+
+      const conBlurGpu = ConfigGlassmorphism(
+        activo: true,
+        aplicarEnBotonesReproductor: true,
+        desenfoqueRealGpu: true,
+      );
+      expect(conBlurGpu.usaBlurRealPara(esBotonReproductor: false), isTrue);
+      expect(conBlurGpu.usaBlurRealPara(esBotonReproductor: true), isFalse);
 
       const soloChrome = ConfigGlassmorphism(
         activo: true,
@@ -49,26 +77,36 @@ void main() {
       const desactivado = ConfigGlassmorphism(
         activo: false,
         aplicarEnBotonesReproductor: true,
+        desenfoqueRealGpu: true,
       );
       expect(desactivado.activoPara(esBotonReproductor: false), isFalse);
       expect(desactivado.activoPara(esBotonReproductor: true), isFalse);
+      expect(desactivado.usaBlurRealPara(esBotonReproductor: false), isFalse);
     });
 
-    test('serializa y deserializa JSON preservando todos los campos', () {
+    test('serializa y deserializa JSON preservando compatibilidad', () {
       const original = ConfigGlassmorphism(
         activo: false,
         aplicarEnBotonesReproductor: false,
+        desenfoqueRealGpu: true,
         intensidad: 0.80,
       );
       final restaurado = ConfigGlassmorphism.desdeJson(original.aJson());
       expect(restaurado, original);
       expect(restaurado.resumenCorto, 'Off');
+
+      // JSON antiguo sin desenfoqueRealGpu cae por defecto a false (144Hz fluido)
+      final legado = ConfigGlassmorphism.desdeJson(
+        '{"activo":true,"aplicarEnBotonesReproductor":true,"intensidad":0.55}',
+      );
+      expect(legado.desenfoqueRealGpu, isFalse);
     });
 
     test('persiste y recupera en ServicioPreferencias', () async {
       const nueva = ConfigGlassmorphism(
         activo: true,
         aplicarEnBotonesReproductor: false,
+        desenfoqueRealGpu: true,
         intensidad: 0.25,
       );
       await ServicioPreferencias.guardarConfigGlassmorphism(nueva);
@@ -80,7 +118,7 @@ void main() {
       expect(ServicioPreferencias.configGlassmorphismNotifier.value, nueva);
     });
 
-    test('mantiene sigmaBlur ligero y acotado para fluidez a 120/144 Hz', () {
+    test('mantiene sigmaBlur ultra-ligero para fluidez a 120/144 Hz', () {
       final minSigma = const ConfigGlassmorphism(
         intensidad: ConfigGlassmorphism.intensidadMin,
       ).sigmaBlur;
@@ -88,14 +126,14 @@ void main() {
         intensidad: ConfigGlassmorphism.intensidadMax,
       ).sigmaBlur;
 
-      expect(minSigma, greaterThanOrEqualTo(3.5));
-      expect(maxSigma, lessThanOrEqualTo(10.5));
+      expect(minSigma, greaterThanOrEqualTo(2.5));
+      expect(maxSigma, lessThanOrEqualTo(8.0));
     });
   });
 
   group('SuperficieGlass', () {
     testWidgets(
-      'monta BackdropFilter en barra/mini-reproductor y lo omite al desactivar',
+      'por defecto usa cristal fluido sin BackdropFilter y solo activa blur GPU bajo opt-in',
       (tester) async {
         await tester.pumpWidget(
           const MaterialApp(
@@ -108,23 +146,33 @@ void main() {
           ),
         );
 
-        expect(find.byType(BackdropFilter), findsOneWidget);
-
-        ServicioPreferencias.configGlassmorphismNotifier.value =
-            const ConfigGlassmorphism(activo: false);
-        await tester.pump();
+        // Por defecto: 0 BackdropFilter (máxima fluidez 144 Hz)
         expect(find.byType(BackdropFilter), findsNothing);
 
+        // Al activar desenfoqueRealGpu: monta BackdropFilter en la barra
         ServicioPreferencias.configGlassmorphismNotifier.value =
-            ConfigGlassmorphism.porDefecto;
+            const ConfigGlassmorphism(activo: true, desenfoqueRealGpu: true);
         await tester.pump();
         expect(find.byType(BackdropFilter), findsOneWidget);
+
+        // Al desactivar Glassmorphism: lo omite de inmediato
+        ServicioPreferencias.configGlassmorphismNotifier.value =
+            const ConfigGlassmorphism(activo: false, desenfoqueRealGpu: true);
+        await tester.pump();
+        expect(find.byType(BackdropFilter), findsNothing);
       },
     );
 
     testWidgets(
-      'botones del reproductor usan cristal óptico sin BackdropFilter para evitar lag y artefactos en fade',
+      'botones del reproductor nunca montan BackdropFilter ni con desenfoqueRealGpu activo',
       (tester) async {
+        ServicioPreferencias.configGlassmorphismNotifier.value =
+            const ConfigGlassmorphism(
+              activo: true,
+              aplicarEnBotonesReproductor: true,
+              desenfoqueRealGpu: true,
+            );
+
         await tester.pumpWidget(
           const MaterialApp(
             home: Scaffold(
@@ -137,18 +185,17 @@ void main() {
           ),
         );
 
-        // Nunca monta BackdropFilter sobre video (0 lag y 0 pop-in dentro de AnimatedOpacity)
         expect(find.byType(BackdropFilter), findsNothing);
         final decoracionActiva = tester
             .widget<DecoratedBox>(find.byType(DecoratedBox).first)
             .decoration as BoxDecoration;
         expect(decoracionActiva.gradient, isNotNull);
 
-        // Al desactivar en botones del reproductor vuelve al respaldo sin gradiente
         ServicioPreferencias.configGlassmorphismNotifier.value =
             const ConfigGlassmorphism(
               activo: true,
               aplicarEnBotonesReproductor: false,
+              desenfoqueRealGpu: true,
             );
         await tester.pump();
         final decoracionRespaldo = tester
@@ -159,70 +206,89 @@ void main() {
       },
     );
 
-    testWidgets('soporta borde superior personalizado sin recorte redondeado', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: SuperficieGlass(
-              borderRadius: BorderRadius.zero,
-              recortarContenido: false,
-              bordeActivo: Border(
-                top: BorderSide(color: Colors.white24, width: 1.0),
+    testWidgets(
+      'soporta borde superior personalizado con ClipRect cuando desenfoqueRealGpu está activo',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: SuperficieGlass(
+                configOverride: ConfigGlassmorphism(
+                  activo: true,
+                  desenfoqueRealGpu: true,
+                ),
+                borderRadius: BorderRadius.zero,
+                recortarContenido: false,
+                bordeActivo: Border(
+                  top: BorderSide(color: Colors.white24, width: 1.0),
+                ),
+                child: Text('Barra'),
               ),
-              child: Text('Barra'),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.byType(BackdropFilter), findsOneWidget);
-      expect(find.byType(ClipRect), findsOneWidget);
-    });
+        expect(find.byType(BackdropFilter), findsOneWidget);
+        expect(find.byType(ClipRect), findsOneWidget);
+      },
+    );
   });
 
   group('ModalGlassmorphism', () {
-    testWidgets('permite desactivar, alternar botones y elegir preset', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        const MaterialApp(home: Scaffold(body: ModalGlassmorphism())),
-      );
+    testWidgets(
+      'permite alternar maestro, botones, blur GPU y elegir preset',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(home: Scaffold(body: ModalGlassmorphism())),
+        );
 
-      expect(find.text('Glassmorphism UI'), findsOneWidget);
-      expect(find.text('Activar efecto Glassmorphism'), findsOneWidget);
-      expect(find.text('En botones del reproductor'), findsOneWidget);
+        expect(find.text('Glassmorphism UI'), findsOneWidget);
+        expect(find.text('Activar efecto Glassmorphism'), findsOneWidget);
+        expect(find.text('En botones del reproductor'), findsOneWidget);
+        expect(find.text('Desenfoque real (GPU)'), findsOneWidget);
 
-      // Seleccionar preset Cristal · 80%
-      await tester.ensureVisible(find.text('Cristal · 80%'));
-      await tester.tap(find.text('Cristal · 80%'));
-      await tester.pump();
-      expect(
-        ServicioPreferencias.configGlassmorphismNotifier.value.porcentaje,
-        80,
-      );
+        // Seleccionar preset Cristal · 80%
+        await tester.ensureVisible(find.text('Cristal · 80%'));
+        await tester.tap(find.text('Cristal · 80%'));
+        await tester.pump();
+        expect(
+          ServicioPreferencias.configGlassmorphismNotifier.value.porcentaje,
+          80,
+        );
 
-      // Desactivar en botones del reproductor
-      await tester.ensureVisible(find.text('En botones del reproductor'));
-      await tester.tap(find.text('En botones del reproductor'));
-      await tester.pump();
-      expect(
-        ServicioPreferencias
-            .configGlassmorphismNotifier
-            .value
-            .aplicarEnBotonesReproductor,
-        isFalse,
-      );
+        // Activar Desenfoque real (GPU)
+        await tester.ensureVisible(find.text('Desenfoque real (GPU)'));
+        await tester.tap(find.text('Desenfoque real (GPU)'));
+        await tester.pump();
+        expect(
+          ServicioPreferencias
+              .configGlassmorphismNotifier
+              .value
+              .desenfoqueRealGpu,
+          isTrue,
+        );
 
-      // Desactivar por completo el efecto
-      await tester.ensureVisible(find.text('Activar efecto Glassmorphism'));
-      await tester.tap(find.text('Activar efecto Glassmorphism'));
-      await tester.pump();
-      expect(
-        ServicioPreferencias.configGlassmorphismNotifier.value.activo,
-        isFalse,
-      );
-    });
+        // Desactivar en botones del reproductor
+        await tester.ensureVisible(find.text('En botones del reproductor'));
+        await tester.tap(find.text('En botones del reproductor'));
+        await tester.pump();
+        expect(
+          ServicioPreferencias
+              .configGlassmorphismNotifier
+              .value
+              .aplicarEnBotonesReproductor,
+          isFalse,
+        );
+
+        // Desactivar por completo el efecto
+        await tester.ensureVisible(find.text('Activar efecto Glassmorphism'));
+        await tester.tap(find.text('Activar efecto Glassmorphism'));
+        await tester.pump();
+        expect(
+          ServicioPreferencias.configGlassmorphismNotifier.value.activo,
+          isFalse,
+        );
+      },
+    );
   });
 }

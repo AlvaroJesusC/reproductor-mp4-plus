@@ -119,11 +119,14 @@ class PestanaAjustesState extends State<PestanaAjustes>
               valueListenable:
                   ServicioPreferencias.configGlassmorphismNotifier,
               builder: (context, configGlass, _) {
+                final modoRendimiento = configGlass.desenfoqueRealGpu
+                    ? 'Blur GPU'
+                    : '144 Hz';
                 final subtitulo = !configGlass.activo
-                    ? 'Desactivado · Sin desenfoque (máximo rendimiento)'
+                    ? 'Desactivado · Sin efecto de cristal'
                     : configGlass.aplicarEnBotonesReproductor
-                    ? 'Activo · ${configGlass.etiquetaNivel} (${configGlass.porcentaje}%) · Barra, mini-reproductor y botones'
-                    : 'Activo · ${configGlass.etiquetaNivel} (${configGlass.porcentaje}%) · Solo barra y mini-reproductor';
+                    ? 'Activo ($modoRendimiento) · ${configGlass.etiquetaNivel} (${configGlass.porcentaje}%) · Barra y botones'
+                    : 'Activo ($modoRendimiento) · ${configGlass.etiquetaNivel} (${configGlass.porcentaje}%) · Solo barra y mini-reproductor';
                 return _FilaAccionAjuste(
                   icono: Icons.blur_circular_rounded,
                   titulo: 'Glassmorphism UI',

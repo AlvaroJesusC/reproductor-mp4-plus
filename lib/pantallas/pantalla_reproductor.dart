@@ -1589,6 +1589,9 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       return;
     }
 
+    // Respuesta visual y háptica en el frame 0 sin esperar ida/vuelta a libmpv
+    unawaited(HapticFeedback.selectionClick());
+    _actualizarReproduccion(reproduciendo: !estabaReproduciendo);
     if (estabaReproduciendo) {
       unawaited(_guardarProgresoInmediato().catchError((_) {}));
     }
@@ -1874,30 +1877,42 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   /// con la visibilidad de los controles.
   /// Si los controles son visibles, muestra ambas barras del sistema (hora, batería y navegación).
   /// Si los controles se ocultan, entra en inmersión total ocultando ambas barras.
-  void _sincronizarModoBarrasSistema() {
+  void _sincronizarModoBarrasSistema({bool diferido = true}) {
     _temporizadorSincronizarBarras?.cancel();
     if (_estaSaliendo || ServicioPipNativo.estaEnPip) return;
 
-    if (_mostrarControles && !_pantallaBloqueada) {
-      // Mostrar tanto la barra de notificaciones superior como la barra de navegación inferior
-      // mientras la interfaz de controles esté visible en pantalla
-      SystemChrome.setEnabledSystemUIMode(
-        SystemUiMode.edgeToEdge,
-        overlays: SystemUiOverlay.values,
-      );
-      SystemChrome.setSystemUIOverlayStyle(
-        const SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.light,
-          statusBarBrightness: Brightness.dark,
-          systemNavigationBarColor: Colors.transparent,
-          systemNavigationBarIconBrightness: Brightness.light,
-        ),
-      );
-    } else {
-      // Ocultar ambas barras en modo inmersivo completo para máxima inmersión visual
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    void aplicar() {
+      if (!mounted || _estaSaliendo || ServicioPipNativo.estaEnPip) return;
+      if (_mostrarControles && !_pantallaBloqueada) {
+        SystemChrome.setEnabledSystemUIMode(
+          SystemUiMode.edgeToEdge,
+          overlays: SystemUiOverlay.values,
+        );
+        SystemChrome.setSystemUIOverlayStyle(
+          const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.light,
+            statusBarBrightness: Brightness.dark,
+            systemNavigationBarColor: Colors.transparent,
+            systemNavigationBarIconBrightness: Brightness.light,
+          ),
+        );
+      } else {
+        SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      }
     }
+
+    if (!diferido) {
+      aplicar();
+      return;
+    }
+
+    // Espera a que termine el FadeTransition del HUD (110–130 ms) para evitar
+    // que los eventos WindowInsets de Android provoquen re-layout a mitad del fade.
+    final retraso = (_mostrarControles && !_pantallaBloqueada)
+        ? const Duration(milliseconds: 125)
+        : const Duration(milliseconds: 150);
+    _temporizadorSincronizarBarras = Timer(retraso, aplicar);
   }
 
   bool _obtenerEsHorizontalActual() {
@@ -4482,27 +4497,22 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                   },
                 ),
 
-                // 3. Controles cinemáticos con desvanecimiento fluido y aislado del árbol principal
-                RepaintBoundary(
-                  child: ListenableBuilder(
-                    listenable: _visibilidadControlesListenable,
-                    builder: (context, child) {
-                      final visible =
-                          _mostrarControlesNotifier.value &&
-                          !_pantallaBloqueada &&
-                          !_velocidadRapida2xActiva.value &&
-                          _estaInicializado;
-                      return AnimatedOpacity(
-                        opacity: visible ? 1.0 : 0.0,
-                        duration: const Duration(milliseconds: 160),
-                        curve: Curves.easeOut,
-                        child: IgnorePointer(
-                          ignoring: !visible,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: ControlesReproductor(
+                // 3. Controles cinemáticos con FadeTransition GPU que desmonta el HUD
+                //    cuando termina de ocultarse (0 capas VRAM mientras miras el video).
+                ListenableBuilder(
+                  listenable: _visibilidadControlesListenable,
+                  builder: (context, child) {
+                    final visible =
+                        _mostrarControlesNotifier.value &&
+                        !_pantallaBloqueada &&
+                        !_velocidadRapida2xActiva.value &&
+                        _estaInicializado;
+                    return _CapaControlesAnimada(
+                      visible: visible,
+                      child: child!,
+                    );
+                  },
+                  child: ControlesReproductor(
                         tituloVideo: _videoActual.nombreSinExtension,
                         estadoProgreso: _estadoProgreso,
                         estadoReproduccion: _estadoReproduccion,
@@ -4596,7 +4606,6 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                         alMostrarInfoVideo: _mostrarInformacionVideo,
                       ),
                     ),
-                  ),
 
                 // 3.5 Botón contextual estilo Crunchyroll (Saltar intro / outro / créditos)
                 if (_estaInicializado &&
@@ -4930,6 +4939,99 @@ class PastillaVelocidad2x extends StatelessWidget {
             },
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Capa animada dedicada para el HUD del reproductor:
+/// - Usa `FadeTransition` puro en GPU (110 ms entrada / 130 ms salida) respetando
+///   `MediaQuery.disableAnimationsOf`.
+/// - Desmonta completamente los controles (`SizedBox.shrink()`) cuando la
+///   animación de salida termina, liberando memoria de capas GPU y evitando
+///   suscripciones activas mientras se reproduce el video en pantalla limpia.
+class _CapaControlesAnimada extends StatefulWidget {
+  final bool visible;
+  final Widget child;
+
+  const _CapaControlesAnimada({required this.visible, required this.child});
+
+  @override
+  State<_CapaControlesAnimada> createState() => _CapaControlesAnimadaState();
+}
+
+class _CapaControlesAnimadaState extends State<_CapaControlesAnimada>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controlador;
+  late final CurvedAnimation _opacidad;
+  bool _inicializado = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controlador = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 110),
+      reverseDuration: const Duration(milliseconds: 130),
+    )..addStatusListener(_alCambiarEstado);
+    _opacidad = CurvedAnimation(
+      parent: _controlador,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_inicializado) {
+      _inicializado = true;
+      _controlador.value = widget.visible ? 1.0 : 0.0;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _CapaControlesAnimada oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.visible == widget.visible) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controlador.value = widget.visible ? 1.0 : 0.0;
+      setState(() {});
+      return;
+    }
+    if (widget.visible) {
+      if (_controlador.isDismissed) {
+        setState(() {});
+      }
+      unawaited(_controlador.forward());
+    } else {
+      unawaited(_controlador.reverse());
+    }
+  }
+
+  void _alCambiarEstado(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _controlador.removeStatusListener(_alCambiarEstado);
+    _opacidad.dispose();
+    _controlador.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.visible && _controlador.isDismissed) {
+      return const SizedBox.shrink();
+    }
+    return RepaintBoundary(
+      child: FadeTransition(
+        opacity: _opacidad,
+        child: IgnorePointer(ignoring: !widget.visible, child: widget.child),
       ),
     );
   }
