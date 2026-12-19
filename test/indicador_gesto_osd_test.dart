@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:reproductormp4/modelos/modelo_opciones_reproduccion.dart';
 import 'package:reproductormp4/servicios/acumulador_salto_rapido.dart';
 import 'package:reproductormp4/widgets/reproductor/indicador_gesto_osd.dart';
+import 'package:reproductormp4/widgets/superficie_glass.dart';
 
 void main() {
   Finder buscarFadesDelOsd() => find.descendant(
@@ -140,7 +141,7 @@ void main() {
       final tamanoVertical = tester.getSize(
         find.descendant(
           of: find.byType(ScaleTransition),
-          matching: find.byType(Container),
+          matching: find.byType(SuperficieGlass),
         ).first,
       );
       expect(tamanoVertical.width, closeTo(44.0, 0.1));
@@ -165,7 +166,7 @@ void main() {
       final tamanoHorizontal = tester.getSize(
         find.descendant(
           of: find.byType(ScaleTransition),
-          matching: find.byType(Container),
+          matching: find.byType(SuperficieGlass),
         ).first,
       );
       expect(tamanoHorizontal.width, closeTo(44.0, 0.1));

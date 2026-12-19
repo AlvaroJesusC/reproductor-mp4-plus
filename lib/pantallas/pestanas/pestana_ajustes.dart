@@ -7,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_aviso_siguiente_video.dart';
 import '../../modelos/modelo_config_fondo_difuminado.dart';
+import '../../modelos/modelo_config_glassmorphism.dart';
 import '../../modelos/modelo_opciones_reproduccion.dart';
 import '../../modelos/modelo_orden_videos.dart';
 import '../../modelos/modelo_paleta_acento.dart';
@@ -14,6 +15,7 @@ import '../../servicios/servicio_preferencias.dart';
 import '../../widgets/dialogo_color_acento.dart';
 import '../../widgets/modal_aviso_siguiente_video.dart';
 import '../../widgets/modal_fondo_difuminado.dart';
+import '../../widgets/modal_glassmorphism.dart';
 
 /// Pestaña dedicada de Ajustes en la barra de navegación inferior.
 /// Centraliza la configuración del reproductor, la biblioteca y las actualizaciones.
@@ -103,6 +105,28 @@ class PestanaAjustesState extends State<PestanaAjustes>
                   alPresionar: () {
                     unawaited(HapticFeedback.selectionClick());
                     unawaited(DialogoColorAcento.mostrar(context));
+                  },
+                );
+              },
+            ),
+            const _DivisorAjustes(),
+            ValueListenableBuilder<ConfigGlassmorphism>(
+              valueListenable:
+                  ServicioPreferencias.configGlassmorphismNotifier,
+              builder: (context, configGlass, _) {
+                final subtitulo = !configGlass.activo
+                    ? 'Desactivado · Sin desenfoque (máximo rendimiento)'
+                    : configGlass.aplicarEnBotonesReproductor
+                    ? 'Activo · ${configGlass.etiquetaNivel} (${configGlass.porcentaje}%) · Mini-reproductor y botones'
+                    : 'Activo · ${configGlass.etiquetaNivel} (${configGlass.porcentaje}%) · Solo mini-reproductor';
+                return _FilaAccionAjuste(
+                  icono: Icons.blur_circular_rounded,
+                  titulo: 'Glassmorphism UI',
+                  subtitulo: subtitulo,
+                  etiquetaValor: configGlass.resumenCorto,
+                  alPresionar: () {
+                    unawaited(HapticFeedback.selectionClick());
+                    unawaited(ModalGlassmorphism.mostrar(context));
                   },
                 );
               },

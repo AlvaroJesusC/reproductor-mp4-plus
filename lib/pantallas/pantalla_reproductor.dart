@@ -30,6 +30,7 @@ import '../servicios/servicio_duracion_video.dart';
 import '../servicios/servicio_miniaturas_video.dart';
 import '../servicios/servicio_preferencias.dart';
 import '../widgets/dialogo_informacion_video.dart';
+import '../widgets/superficie_glass.dart';
 import '../widgets/reproductor/aviso_siguiente_video.dart';
 import '../widgets/reproductor/boton_saltar_capitulo.dart';
 import '../widgets/reproductor/capa_subtitulos_estilizados.dart';
@@ -4717,50 +4718,54 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         curve: Curves.easeInOut,
         child: IgnorePointer(
           ignoring: !_mostrarBotonDesbloqueo,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: _alternarBloqueo,
-              borderRadius: BorderRadius.circular(24),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.75),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: ColoresApp.acentoAmbar.withValues(alpha: 0.8),
-                    width: 1.4,
+          child: SuperficieGlass(
+            borderRadius: BorderRadius.circular(24),
+            esBotonReproductor: true,
+            colorBorde: ColoresApp.acentoAmbar.withValues(alpha: 0.8),
+            grosorBorde: 1.4,
+            multiplicadorTinte: 1.15,
+            colorRespaldo: Colors.black.withValues(alpha: 0.75),
+            bordeRespaldo: Border.all(
+              color: ColoresApp.acentoAmbar.withValues(alpha: 0.8),
+              width: 1.4,
+            ),
+            sombras: const [
+              BoxShadow(
+                color: Colors.black54,
+                blurRadius: 10,
+                offset: Offset(0, 3),
+              ),
+            ],
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: _alternarBloqueo,
+                borderRadius: BorderRadius.circular(24),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
                   ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Colors.black54,
-                      blurRadius: 10,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.lock_rounded,
-                      color: ColoresApp.acentoAmbar,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 7),
-                    const Text(
-                      'Desbloquear',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.3,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.lock_rounded,
+                        color: ColoresApp.acentoAmbar,
+                        size: 18,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 7),
+                      const Text(
+                        'Desbloquear',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -4870,26 +4875,33 @@ class PastillaVelocidad2x extends StatelessWidget {
                     builder: (context, velocidad, _) {
                       final etiqueta =
                           '${velocidad.toStringAsFixed(velocidad % 1 == 0 ? 0 : 1)}x';
-                      return Container(
+                      return SuperficieGlass(
+                        borderRadius: BorderRadius.circular(20),
+                        esBotonReproductor: true,
+                        aislarRepintado: false,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 6,
                         ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.75),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: ColoresApp.acentoPrimario.withValues(alpha: 0.70),
-                            width: 1.2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.35),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
+                        colorBorde: ColoresApp.acentoPrimario.withValues(
+                          alpha: 0.70,
                         ),
+                        grosorBorde: 1.2,
+                        multiplicadorTinte: 1.15,
+                        colorRespaldo: Colors.black.withValues(alpha: 0.75),
+                        bordeRespaldo: Border.all(
+                          color: ColoresApp.acentoPrimario.withValues(
+                            alpha: 0.70,
+                          ),
+                          width: 1.2,
+                        ),
+                        sombras: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.35),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [

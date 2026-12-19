@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../constantes/colores_app.dart';
 import '../modelos/modelo_aviso_siguiente_video.dart';
 import '../modelos/modelo_config_fondo_difuminado.dart';
+import '../modelos/modelo_config_glassmorphism.dart';
 import '../modelos/modelo_estilo_subtitulos.dart';
 import '../modelos/modelo_opciones_reproduccion.dart';
 import '../modelos/modelo_orden_videos.dart';
@@ -96,6 +97,7 @@ class ServicioPreferencias {
     paletaAcentoNotifier.value = PaletaAcentoApp.porDefecto;
     configAvisoSiguienteNotifier.value = ConfigAvisoSiguienteVideo.porDefecto;
     configFondoDifuminadoNotifier.value = ConfigFondoDifuminado.porDefecto;
+    configGlassmorphismNotifier.value = ConfigGlassmorphism.porDefecto;
     tamanoMiniReproductorNotifier.value = TamanoMiniReproductor.porDefecto;
   }
 
@@ -1009,6 +1011,36 @@ class ServicioPreferencias {
     return config;
   }
 
+  // ===================== GLASSMORPHISM UI (VIDRIO ESMERILADO) =====================
+  static const String _prefClaveConfigGlassmorphism = 'config_glassmorphism_v1';
+
+  /// Notificador reactivo del efecto Glassmorphism ajustable en superficies
+  /// flotantes clave y botones puntuales del reproductor.
+  static final ValueNotifier<ConfigGlassmorphism> configGlassmorphismNotifier =
+      ValueNotifier<ConfigGlassmorphism>(ConfigGlassmorphism.porDefecto);
+
+  /// Guarda la configuración de Glassmorphism y actualiza la interfaz en vivo.
+  static Future<void> guardarConfigGlassmorphism(
+    ConfigGlassmorphism config,
+  ) async {
+    final norm = config.normalizar();
+    configGlassmorphismNotifier.value = norm;
+    final prefs = await _obtenerInstancia();
+    await prefs.setString(_prefClaveConfigGlassmorphism, norm.aJson());
+  }
+
+  /// Recupera desde disco la configuración de Glassmorphism.
+  static Future<ConfigGlassmorphism> obtenerConfigGlassmorphism() async {
+    final prefs = await _obtenerInstancia();
+    final config = ConfigGlassmorphism.desdeJson(
+      prefs.getString(_prefClaveConfigGlassmorphism),
+    );
+    if (configGlassmorphismNotifier.value != config) {
+      configGlassmorphismNotifier.value = config;
+    }
+    return config;
+  }
+
   // ===================== TAMAÑO DEL MINI-REPRODUCTOR FLOTANTE =====================
   static const String _prefClaveTamanoMiniReproductor =
       'tamano_mini_reproductor_v1';
@@ -1059,6 +1091,7 @@ class ServicioPreferencias {
       obtenerEstiloControlesReproductor(),
       obtenerConfigAvisoSiguiente(),
       obtenerConfigFondoDifuminado(),
+      obtenerConfigGlassmorphism(),
       obtenerTamanoMiniReproductor(),
     ]);
   }

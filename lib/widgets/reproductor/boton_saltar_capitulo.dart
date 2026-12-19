@@ -4,6 +4,7 @@ import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_capitulo_video.dart';
 import '../../modelos/modelo_opciones_reproduccion.dart';
 import '../../servicios/servicio_preferencias.dart';
+import '../superficie_glass.dart';
 
 /// Botón contextual estilo Crunchyroll ("Saltar intro" / "Saltar outro" / "Saltar créditos")
 /// posicionado abajo a la derecha encima de la línea de tiempo del video.
@@ -115,27 +116,28 @@ class _CapsulaSaltarCrunchyroll extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: alPresionar,
-        borderRadius: BorderRadius.circular(10),
-        child: Ink(
-          decoration: BoxDecoration(
-            color: const Color(0xDB0A0D14),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: ColoresApp.acentoPrimario.withValues(alpha: 0.85),
-              width: 1.3,
-            ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x88000000),
-                blurRadius: 12,
-                offset: Offset(0, 3),
-              ),
-            ],
-          ),
+    final colorBordeAcento = ColoresApp.acentoPrimario.withValues(alpha: 0.85);
+    return SuperficieGlass(
+      borderRadius: BorderRadius.circular(10),
+      esBotonReproductor: true,
+      aislarRepintado: false,
+      colorBorde: colorBordeAcento,
+      grosorBorde: 1.3,
+      multiplicadorTinte: 1.15,
+      colorRespaldo: const Color(0xDB0A0D14),
+      bordeRespaldo: Border.all(color: colorBordeAcento, width: 1.3),
+      sombras: const [
+        BoxShadow(
+          color: Color(0x88000000),
+          blurRadius: 12,
+          offset: Offset(0, 3),
+        ),
+      ],
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: alPresionar,
+          borderRadius: BorderRadius.circular(10),
           child: Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 12, 10),
             child: Row(

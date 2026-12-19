@@ -4,6 +4,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_opciones_reproduccion.dart';
 import '../../servicios/servicio_preferencias.dart';
+import '../../widgets/superficie_glass.dart';
 import 'gestor_pip_global.dart';
 
 /// Mini-reproductor flotante in-app tipo YouTube para reproductormp4.
@@ -24,32 +25,32 @@ class MiniReproductorFlotante extends StatelessWidget {
 
     Widget construirTarjeta(TamanoMiniReproductor tamano) {
       return RepaintBoundary(
-        child: Material(
-          color: Colors.transparent,
-          child: AnimatedContainer(
-            duration: sinAnimacion
-                ? Duration.zero
-                : const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            height: tamano.alturaTarjeta,
-            decoration: BoxDecoration(
-              color: ColoresApp.fondoTarjeta,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.13),
-                width: 1.0,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.50),
-                  blurRadius: 16,
-                  spreadRadius: 1,
-                  offset: const Offset(0, 5),
-                ),
-              ],
+        child: AnimatedContainer(
+          duration: sinAnimacion
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          height: tamano.alturaTarjeta,
+          child: SuperficieGlass(
+            borderRadius: BorderRadius.circular(14),
+            colorTinte: ColoresApp.fondoTarjeta,
+            multiplicadorTinte: 1.25,
+            aislarRepintado: false,
+            colorRespaldo: ColoresApp.fondoTarjeta,
+            bordeRespaldo: Border.all(
+              color: Colors.white.withValues(alpha: 0.13),
+              width: 1.0,
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
+            sombras: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.50),
+                blurRadius: 16,
+                spreadRadius: 1,
+                offset: const Offset(0, 5),
+              ),
+            ],
+            child: Material(
+              color: Colors.transparent,
               child: Stack(
                 children: [
                   // Cuerpo interactivo de la tarjeta flotante

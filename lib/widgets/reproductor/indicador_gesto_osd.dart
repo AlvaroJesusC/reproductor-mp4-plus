@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_opciones_reproduccion.dart';
 import '../../modelos/modelo_video.dart';
+import '../superficie_glass.dart';
 
 /// Indicador flotante en pantalla (OSD) translúcido y no invasivo.
 /// - Brillo / Modo Noche: Cápsula vertical animada en el lateral derecho (anti-obstrucción de mano).
@@ -329,23 +330,24 @@ class _IndicadorGestoOSDState extends State<IndicadorGestoOSD>
       alignment: Alignment.topCenter,
       child: Padding(
         padding: EdgeInsets.only(top: insets.top + 28, left: 24, right: 24),
-        child: Container(
+        child: SuperficieGlass(
+          borderRadius: BorderRadius.circular(24),
+          esBotonReproductor: true,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-          decoration: BoxDecoration(
-            color: ColoresApp.fondoOSD,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: ColoresApp.bordeOSD,
-              width: 1.0,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 14,
-                spreadRadius: 1,
-              ),
-            ],
+          colorTinte: const Color(0xFF10131C),
+          multiplicadorTinte: 1.15,
+          colorRespaldo: ColoresApp.fondoOSD,
+          bordeRespaldo: Border.all(
+            color: ColoresApp.bordeOSD,
+            width: 1.0,
           ),
+          sombras: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.35),
+              blurRadius: 14,
+              spreadRadius: 1,
+            ),
+          ],
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -402,23 +404,24 @@ class _IndicadorGestoOSDState extends State<IndicadorGestoOSD>
       alignment: Alignment.topCenter,
       child: Padding(
         padding: EdgeInsets.only(top: insets.top + 28),
-        child: Container(
+        child: SuperficieGlass(
+          borderRadius: BorderRadius.circular(24),
+          esBotonReproductor: true,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-          decoration: BoxDecoration(
-            color: ColoresApp.fondoOSD,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: ColoresApp.bordeOSD,
-              width: 1.0,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 14,
-                spreadRadius: 1,
-              ),
-            ],
+          colorTinte: const Color(0xFF10131C),
+          multiplicadorTinte: 1.15,
+          colorRespaldo: ColoresApp.fondoOSD,
+          bordeRespaldo: Border.all(
+            color: ColoresApp.bordeOSD,
+            width: 1.0,
           ),
+          sombras: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.35),
+              blurRadius: 14,
+              spreadRadius: 1,
+            ),
+          ],
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -522,40 +525,39 @@ class _PastillaSaltoRapidoMinimalistaState
     final sinAnimacion = MediaQuery.disableAnimationsOf(context);
     final acento = ColoresApp.acentoPrimario;
 
-    final pastilla = DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0x960A0D14),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.14),
-          width: 0.9,
-        ),
+    final pastilla = SuperficieGlass(
+      borderRadius: BorderRadius.circular(22),
+      esBotonReproductor: true,
+      multiplicadorTinte: 0.95,
+      grosorBorde: 0.9,
+      colorRespaldo: const Color(0x960A0D14),
+      bordeRespaldo: Border.all(
+        color: Colors.white.withValues(alpha: 0.14),
+        width: 0.9,
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!esAdelantar) ...[
-              Icon(Icons.fast_rewind_rounded, color: acento, size: 18),
-              const SizedBox(width: 5),
-            ],
-            Text(
-              textoDelta,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.2,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-            ),
-            if (esAdelantar) ...[
-              const SizedBox(width: 5),
-              Icon(Icons.fast_forward_rounded, color: acento, size: 18),
-            ],
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!esAdelantar) ...[
+            Icon(Icons.fast_rewind_rounded, color: acento, size: 18),
+            const SizedBox(width: 5),
           ],
-        ),
+          Text(
+            textoDelta,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.2,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          if (esAdelantar) ...[
+            const SizedBox(width: 5),
+            Icon(Icons.fast_forward_rounded, color: acento, size: 18),
+          ],
+        ],
       ),
     );
 
@@ -595,52 +597,51 @@ class _PastillaArrastreTiempoMinimalista extends StatelessWidget {
       alignment: Alignment.topCenter,
       child: Padding(
         padding: EdgeInsets.only(top: insets.top + 24, left: 20, right: 20),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: const Color(0xB80A0D14),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.14),
-              width: 0.9,
-            ),
+        child: SuperficieGlass(
+          borderRadius: BorderRadius.circular(20),
+          esBotonReproductor: true,
+          multiplicadorTinte: 1.05,
+          grosorBorde: 0.9,
+          colorRespaldo: const Color(0xB80A0D14),
+          bordeRespaldo: Border.all(
+            color: Colors.white.withValues(alpha: 0.14),
+            width: 0.9,
           ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  esAdelantar
-                      ? Icons.fast_forward_rounded
-                      : Icons.fast_rewind_rounded,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                esAdelantar
+                    ? Icons.fast_forward_rounded
+                    : Icons.fast_rewind_rounded,
+                color: ColoresApp.acentoPrimario,
+                size: 17,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                textoDelta,
+                style: TextStyle(
                   color: ColoresApp.acentoPrimario,
-                  size: 17,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  textoDelta,
-                  style: TextStyle(
-                    color: ColoresApp.acentoPrimario,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+              ),
+              const Text(
+                ' · ',
+                style: TextStyle(color: Colors.white54, fontSize: 12.5),
+              ),
+              Text(
+                '$tiempoActual / $tiempoTotal',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
-                const Text(
-                  ' · ',
-                  style: TextStyle(color: Colors.white54, fontSize: 12.5),
-                ),
-                Text(
-                  '$tiempoActual / $tiempoTotal',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -684,28 +685,30 @@ class _CapsulaLateralAnimada extends StatelessWidget {
             position: desplazamiento,
             child: ScaleTransition(
               scale: escala,
-              child: Container(
+              child: SuperficieGlass(
                 width: IndicadorGestoOSD.anchoCapsulaLateral,
                 height: altura,
+                borderRadius: BorderRadius.circular(22),
+                esBotonReproductor: true,
+                multiplicadorTinte: 0.85,
+                colorBorde: colorBorde,
+                grosorBorde: colorBorde != null ? 1.2 : 1.0,
                 padding: const EdgeInsets.symmetric(
                   vertical: 12,
                   horizontal: 4,
                 ),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.38),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(
-                    color: colorBorde ?? Colors.white.withValues(alpha: 0.15),
-                    width: colorBorde != null ? 1.2 : 1.0,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.22),
-                      blurRadius: 10,
-                      spreadRadius: 1,
-                    ),
-                  ],
+                colorRespaldo: Colors.black.withValues(alpha: 0.38),
+                bordeRespaldo: Border.all(
+                  color: colorBorde ?? Colors.white.withValues(alpha: 0.15),
+                  width: colorBorde != null ? 1.2 : 1.0,
                 ),
+                sombras: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.22),
+                    blurRadius: 10,
+                    spreadRadius: 1,
+                  ),
+                ],
                 child: child,
               ),
             ),

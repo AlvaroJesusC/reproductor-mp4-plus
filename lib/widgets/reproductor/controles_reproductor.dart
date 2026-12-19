@@ -8,6 +8,7 @@ import '../../modelos/modelo_opciones_reproduccion.dart';
 import '../../modelos/modelo_video.dart';
 import '../../servicios/servicio_preferencias.dart';
 import '../../servicios/servicio_sistema_hud.dart';
+import '../superficie_glass.dart';
 import 'panel_lateral_opciones.dart';
 import 'vista_previa_scrubber.dart';
 
@@ -352,37 +353,47 @@ class ControlesReproductor extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Row(
         children: [
-          InkWell(
-            onTap: alRegresar,
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(
-                Icons.arrow_back_rounded,
-                color: Colors.white,
-                size: 20,
+          SuperficieGlass(
+            borderRadius: BorderRadius.circular(10),
+            esBotonReproductor: true,
+            multiplicadorTinte: 0.92,
+            colorRespaldo: Colors.black.withValues(alpha: 0.5),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: alRegresar,
+                borderRadius: BorderRadius.circular(10),
+                child: const Padding(
+                  padding: EdgeInsets.all(7),
+                  child: Icon(
+                    Icons.arrow_back_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
               ),
             ),
           ),
           if (alMinimizar != null) ...[
             const SizedBox(width: 8),
-            InkWell(
-              onTap: alMinimizar,
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  color: Colors.white,
-                  size: 20,
+            SuperficieGlass(
+              borderRadius: BorderRadius.circular(10),
+              esBotonReproductor: true,
+              multiplicadorTinte: 0.92,
+              colorRespaldo: Colors.black.withValues(alpha: 0.5),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: alMinimizar,
+                  borderRadius: BorderRadius.circular(10),
+                  child: const Padding(
+                    padding: EdgeInsets.all(7),
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -1352,38 +1363,46 @@ class _BotonPlayPauseAislado extends StatelessWidget {
         return Semantics(
           button: true,
           label: estado.reproduciendo ? 'Pausar' : 'Reproducir',
-          child: InkWell(
-            onTap: alAlternarPlayPause,
-            borderRadius: BorderRadius.circular(tamano / 2),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: estiloMinimalista
-                      ? Colors.white.withValues(alpha: 0.85)
-                      : Colors.white,
-                  width: estiloMinimalista ? 1.6 : 2.2,
-                ),
-                color: Colors.black.withValues(
-                  alpha: estiloMinimalista ? 0.30 : 0.40,
-                ),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Colors.black45,
-                    blurRadius: 10,
-                    offset: Offset(0, 2),
-                  ),
-                ],
+          child: SuperficieGlass(
+            esCircular: true,
+            esBotonReproductor: true,
+            aislarRepintado: false,
+            multiplicadorTinte: estiloMinimalista ? 0.72 : 0.90,
+            colorBorde: Colors.white.withValues(
+              alpha: estiloMinimalista ? 0.70 : 0.88,
+            ),
+            grosorBorde: estiloMinimalista ? 1.5 : 2.0,
+            colorRespaldo: Colors.black.withValues(
+              alpha: estiloMinimalista ? 0.30 : 0.40,
+            ),
+            bordeRespaldo: Border.all(
+              color: estiloMinimalista
+                  ? Colors.white.withValues(alpha: 0.85)
+                  : Colors.white,
+              width: estiloMinimalista ? 1.6 : 2.2,
+            ),
+            sombras: const [
+              BoxShadow(
+                color: Colors.black45,
+                blurRadius: 10,
+                offset: Offset(0, 2),
               ),
-              child: SizedBox(
-                width: tamano,
-                height: tamano,
-                child: Icon(
-                  estado.reproduciendo
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
-                  color: Colors.white,
-                  size: tamano * 0.58,
+            ],
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: alAlternarPlayPause,
+                customBorder: const CircleBorder(),
+                child: SizedBox(
+                  width: tamano,
+                  height: tamano,
+                  child: Icon(
+                    estado.reproduciendo
+                        ? Icons.pause_rounded
+                        : Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: tamano * 0.58,
+                  ),
                 ),
               ),
             ),
@@ -1420,20 +1439,21 @@ class _BarraSuperiorMinimalista extends StatelessWidget {
           Semantics(
             button: true,
             label: 'Regresar',
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: alRegresar,
-                borderRadius: BorderRadius.circular(20),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.36),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.12),
-                      width: 0.8,
-                    ),
-                  ),
+            child: SuperficieGlass(
+              esCircular: true,
+              esBotonReproductor: true,
+              multiplicadorTinte: 0.82,
+              grosorBorde: 0.85,
+              colorRespaldo: Colors.black.withValues(alpha: 0.36),
+              bordeRespaldo: Border.all(
+                color: Colors.white.withValues(alpha: 0.12),
+                width: 0.8,
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: alRegresar,
+                  customBorder: const CircleBorder(),
                   child: const SizedBox(
                     width: 38,
                     height: 38,
@@ -1499,14 +1519,16 @@ class _RielLateralMinimalista extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.44),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.14),
-          width: 0.85,
-        ),
+    return SuperficieGlass(
+      borderRadius: BorderRadius.circular(22),
+      esBotonReproductor: true,
+      aislarRepintado: false,
+      multiplicadorTinte: 0.90,
+      grosorBorde: 0.85,
+      colorRespaldo: Colors.black.withValues(alpha: 0.44),
+      bordeRespaldo: Border.all(
+        color: Colors.white.withValues(alpha: 0.14),
+        width: 0.85,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
@@ -1596,26 +1618,34 @@ class _BotonRielLateral extends StatelessWidget {
       child: Semantics(
         button: true,
         label: tooltip,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: alPresionar,
-            borderRadius: BorderRadius.circular(19),
-            child: conFondoCircular
-                ? DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.36),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.12),
-                        width: 0.8,
-                      ),
-                    ),
+        child: conFondoCircular
+            ? SuperficieGlass(
+                esCircular: true,
+                esBotonReproductor: true,
+                multiplicadorTinte: 0.82,
+                grosorBorde: 0.85,
+                colorRespaldo: Colors.black.withValues(alpha: 0.36),
+                bordeRespaldo: Border.all(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  width: 0.8,
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: alPresionar,
+                    customBorder: const CircleBorder(),
                     child: contenido,
-                  )
-                : contenido,
-          ),
-        ),
+                  ),
+                ),
+              )
+            : Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: alPresionar,
+                  borderRadius: BorderRadius.circular(19),
+                  child: contenido,
+                ),
+              ),
       ),
     );
   }

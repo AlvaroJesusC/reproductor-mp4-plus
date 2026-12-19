@@ -71,8 +71,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(
+      await tester.scrollUntilVisible(
         find.text('Estilo de controles del reproductor'),
+        150,
+        scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
 
