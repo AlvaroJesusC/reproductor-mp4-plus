@@ -91,7 +91,12 @@ class PestanaAjustesState extends State<PestanaAjustes>
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
       ),
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 128),
+      padding: EdgeInsetsDirectional.fromSTEB(
+        16,
+        16,
+        16,
+        96 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         const _EncabezadoSeccionAjustes(titulo: 'Apariencia'),
         const SizedBox(height: 8),
@@ -117,8 +122,8 @@ class PestanaAjustesState extends State<PestanaAjustes>
                 final subtitulo = !configGlass.activo
                     ? 'Desactivado · Sin desenfoque (máximo rendimiento)'
                     : configGlass.aplicarEnBotonesReproductor
-                    ? 'Activo · ${configGlass.etiquetaNivel} (${configGlass.porcentaje}%) · Mini-reproductor y botones'
-                    : 'Activo · ${configGlass.etiquetaNivel} (${configGlass.porcentaje}%) · Solo mini-reproductor';
+                    ? 'Activo · ${configGlass.etiquetaNivel} (${configGlass.porcentaje}%) · Barra, mini-reproductor y botones'
+                    : 'Activo · ${configGlass.etiquetaNivel} (${configGlass.porcentaje}%) · Solo barra y mini-reproductor';
                 return _FilaAccionAjuste(
                   icono: Icons.blur_circular_rounded,
                   titulo: 'Glassmorphism UI',

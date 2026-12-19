@@ -320,23 +320,16 @@ class ControlesReproductor extends StatelessWidget {
                   alFinalizarCambioProgreso: alFinalizarCambioProgreso,
                   accionFinal: usaRielLateral
                       ? null
-                      : IconButton(
-                          icon: Icon(
-                            esPantallaCompletaHorizontal
-                                ? Icons.fullscreen_exit_rounded
-                                : Icons.fullscreen_rounded,
-                            color: Colors.white,
-                            size: 22,
-                          ),
+                      : _BotonCircularGlass(
+                          icono: esPantallaCompletaHorizontal
+                              ? Icons.fullscreen_exit_rounded
+                              : Icons.fullscreen_rounded,
                           tooltip: esPantallaCompletaHorizontal
                               ? 'Modo vertical'
                               : 'Pantalla completa',
-                          padding: const EdgeInsets.all(6),
-                          constraints: const BoxConstraints(
-                            minWidth: 36,
-                            minHeight: 36,
-                          ),
-                          onPressed: alAlternarOrientacion,
+                          tamano: 36,
+                          tamanoIcono: 21,
+                          alPresionar: alAlternarOrientacion,
                         ),
                 ),
               ),
@@ -423,53 +416,75 @@ class ControlesReproductor extends StatelessWidget {
               child: _IndicadorHoraBateriaHud(),
             ),
 
-          // Botón rápido Favorito
-          if (alAlternarFavorito != null)
-            IconButton(
-              icon: Icon(
-                esFavorito ? Icons.star_rounded : Icons.star_outline_rounded,
-                color: esFavorito ? const Color(0xFFFFD700) : Colors.white70,
-                size: 22,
+          // Acciones rápidas agrupadas en cápsula de cristal (Favorito, Captura HD, Sleep Timer)
+          if (alAlternarFavorito != null ||
+              alCapturarPantalla != null ||
+              alMostrarTemporizadorApagado != null)
+            SuperficieGlass(
+              borderRadius: BorderRadius.circular(18),
+              esBotonReproductor: true,
+              aislarRepintado: false,
+              multiplicadorTinte: 0.88,
+              grosorBorde: 0.85,
+              colorRespaldo: Colors.transparent,
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (alAlternarFavorito != null)
+                    IconButton(
+                      icon: Icon(
+                        esFavorito
+                            ? Icons.star_rounded
+                            : Icons.star_outline_rounded,
+                        color: esFavorito
+                            ? const Color(0xFFFFD700)
+                            : Colors.white.withValues(alpha: 0.88),
+                        size: 21,
+                      ),
+                      tooltip: esFavorito
+                          ? 'Quitar de favoritos'
+                          : 'Añadir a favoritos',
+                      padding: const EdgeInsets.all(6),
+                      constraints: const BoxConstraints(
+                        minWidth: 34,
+                        minHeight: 34,
+                      ),
+                      onPressed: alAlternarFavorito,
+                    ),
+                  if (alCapturarPantalla != null)
+                    IconButton(
+                      icon: Icon(
+                        Icons.camera_alt_outlined,
+                        color: Colors.white.withValues(alpha: 0.88),
+                        size: 20,
+                      ),
+                      tooltip: 'Capturar fotograma HD',
+                      padding: const EdgeInsets.all(6),
+                      constraints: const BoxConstraints(
+                        minWidth: 34,
+                        minHeight: 34,
+                      ),
+                      onPressed: alCapturarPantalla,
+                    ),
+                  if (alMostrarTemporizadorApagado != null)
+                    IconButton(
+                      icon: Icon(
+                        Icons.bedtime_outlined,
+                        color: Colors.white.withValues(alpha: 0.88),
+                        size: 20,
+                      ),
+                      tooltip: 'Temporizador de apagado',
+                      padding: const EdgeInsets.all(6),
+                      constraints: const BoxConstraints(
+                        minWidth: 34,
+                        minHeight: 34,
+                      ),
+                      onPressed: alMostrarTemporizadorApagado,
+                    ),
+                ],
               ),
-              tooltip: esFavorito
-                  ? 'Quitar de favoritos'
-                  : 'Añadir a favoritos',
-              padding: const EdgeInsets.all(6),
-              constraints: const BoxConstraints(),
-              onPressed: alAlternarFavorito,
             ),
-
-          // Botón rápido Captura HD (Screenshot)
-          if (alCapturarPantalla != null) ...[
-            const SizedBox(width: 6),
-            IconButton(
-              icon: const Icon(
-                Icons.camera_alt_outlined,
-                color: Colors.white70,
-                size: 21,
-              ),
-              tooltip: 'Capturar fotograma HD',
-              padding: const EdgeInsets.all(6),
-              constraints: const BoxConstraints(),
-              onPressed: alCapturarPantalla,
-            ),
-          ],
-
-          // Botón rápido Sleep Timer
-          if (alMostrarTemporizadorApagado != null) ...[
-            const SizedBox(width: 6),
-            IconButton(
-              icon: const Icon(
-                Icons.bedtime_outlined,
-                color: Colors.white70,
-                size: 21,
-              ),
-              tooltip: 'Temporizador de apagado',
-              padding: const EdgeInsets.all(6),
-              constraints: const BoxConstraints(),
-              onPressed: alMostrarTemporizadorApagado,
-            ),
-          ],
         ],
       ),
     );
@@ -563,33 +578,26 @@ class ControlesReproductor extends StatelessWidget {
         children: [
           // Video anterior
           if (alVideoAnterior != null) ...[
-            IconButton(
-              icon: Icon(
-                Icons.skip_previous_rounded,
-                color: hayAnterior ? Colors.white : Colors.white24,
-                size: 32,
-              ),
+            _BotonCircularGlass(
+              icono: Icons.skip_previous_rounded,
               tooltip: 'Video anterior',
-              padding: const EdgeInsets.all(8),
-              constraints: const BoxConstraints(),
-              onPressed: hayAnterior ? alVideoAnterior : null,
+              tamano: 42,
+              tamanoIcono: 26,
+              habilitado: hayAnterior,
+              alPresionar: hayAnterior ? alVideoAnterior : null,
             ),
             const SizedBox(width: 8),
           ],
 
           // -10 segundos
-          IconButton(
-            icon: const Icon(
-              Icons.replay_10_rounded,
-              color: Colors.white,
-              size: 34,
-            ),
+          _BotonCircularGlass(
+            icono: Icons.replay_10_rounded,
             tooltip: 'Retroceder 10s',
-            padding: const EdgeInsets.all(8),
-            constraints: const BoxConstraints(),
-            onPressed: alSaltarAtras,
+            tamano: 46,
+            tamanoIcono: 28,
+            alPresionar: alSaltarAtras,
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
 
           // Play / Pause central destacado
           _BotonPlayPauseAislado(
@@ -597,34 +605,27 @@ class ControlesReproductor extends StatelessWidget {
             alAlternarPlayPause: alAlternarPlayPause,
             tamano: 60,
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
 
           // +10 segundos
-          IconButton(
-            icon: const Icon(
-              Icons.forward_10_rounded,
-              color: Colors.white,
-              size: 34,
-            ),
+          _BotonCircularGlass(
+            icono: Icons.forward_10_rounded,
             tooltip: 'Adelantar 10s',
-            padding: const EdgeInsets.all(8),
-            constraints: const BoxConstraints(),
-            onPressed: alSaltarAdelante,
+            tamano: 46,
+            tamanoIcono: 28,
+            alPresionar: alSaltarAdelante,
           ),
 
           // Siguiente video
           if (alSiguienteVideo != null) ...[
             const SizedBox(width: 8),
-            IconButton(
-              icon: Icon(
-                Icons.skip_next_rounded,
-                color: haySiguiente ? Colors.white : Colors.white24,
-                size: 32,
-              ),
+            _BotonCircularGlass(
+              icono: Icons.skip_next_rounded,
               tooltip: 'Siguiente video',
-              padding: const EdgeInsets.all(8),
-              constraints: const BoxConstraints(),
-              onPressed: haySiguiente ? alSiguienteVideo : null,
+              tamano: 42,
+              tamanoIcono: 26,
+              habilitado: haySiguiente,
+              alPresionar: haySiguiente ? alSiguienteVideo : null,
             ),
           ],
         ],
@@ -665,99 +666,120 @@ class ControlesReproductor extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        // LADO IZQUIERDO: Subtítulos, Playlist y Bloqueo
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              icon: const Icon(
-                Icons.subtitles_outlined,
-                color: Colors.white,
-                size: 22,
-              ),
-              tooltip: 'Subtítulos / Audio',
-              padding: const EdgeInsets.all(8),
-              constraints: const BoxConstraints(),
-              onPressed: alMostrarModalPistas,
-            ),
-            if (alMostrarPlaylist != null) ...[
-              const SizedBox(width: 12),
+        // LADO IZQUIERDO: Cápsula Glass con Subtítulos, Playlist y Bloqueo
+        SuperficieGlass(
+          borderRadius: BorderRadius.circular(22),
+          esBotonReproductor: true,
+          aislarRepintado: false,
+          multiplicadorTinte: 0.90,
+          grosorBorde: 0.85,
+          colorRespaldo: Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               IconButton(
-                icon: Badge(
-                  isLabelVisible: cantidadVideosPlaylist > 1,
-                  label: Text('$cantidadVideosPlaylist'),
-                  backgroundColor: ColoresApp.acentoPrimario,
-                  child: const Icon(
-                    Icons.playlist_play_rounded,
-                    color: Colors.white,
-                    size: 24,
-                  ),
+                icon: const Icon(
+                  Icons.subtitles_outlined,
+                  color: Colors.white,
+                  size: 21,
                 ),
-                tooltip: 'Lista de videos / Episodios',
-                padding: const EdgeInsets.all(8),
-                constraints: const BoxConstraints(),
-                onPressed: alMostrarPlaylist,
+                tooltip: 'Subtítulos / Audio',
+                padding: const EdgeInsets.all(7),
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                onPressed: alMostrarModalPistas,
+              ),
+              if (alMostrarPlaylist != null) ...[
+                const SizedBox(width: 2),
+                IconButton(
+                  icon: Badge(
+                    isLabelVisible: cantidadVideosPlaylist > 1,
+                    label: Text('$cantidadVideosPlaylist'),
+                    backgroundColor: ColoresApp.acentoPrimario,
+                    child: const Icon(
+                      Icons.playlist_play_rounded,
+                      color: Colors.white,
+                      size: 23,
+                    ),
+                  ),
+                  tooltip: 'Lista de videos / Episodios',
+                  padding: const EdgeInsets.all(7),
+                  constraints: const BoxConstraints(
+                    minWidth: 38,
+                    minHeight: 38,
+                  ),
+                  onPressed: alMostrarPlaylist,
+                ),
+              ],
+              const SizedBox(width: 2),
+              IconButton(
+                icon: const Icon(
+                  Icons.lock_outline_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                tooltip: 'Bloquear pantalla',
+                padding: const EdgeInsets.all(7),
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                onPressed: alAlternarBloqueo,
               ),
             ],
-            const SizedBox(width: 12),
-            IconButton(
-              icon: const Icon(
-                Icons.lock_outline_rounded,
-                color: Colors.white,
-                size: 21,
-              ),
-              tooltip: 'Bloquear pantalla',
-              padding: const EdgeInsets.all(8),
-              constraints: const BoxConstraints(),
-              onPressed: alAlternarBloqueo,
-            ),
-          ],
+          ),
         ),
 
-        // LADO DERECHO: Aspecto, Pantalla Completa y Menú Más Opciones (•••)
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              icon: const Icon(
-                Icons.aspect_ratio_rounded,
-                color: Colors.white,
-                size: 22,
+        // LADO DERECHO: Cápsula Glass con Aspecto, Pantalla Completa y Más Opciones (•••)
+        SuperficieGlass(
+          borderRadius: BorderRadius.circular(22),
+          esBotonReproductor: true,
+          aislarRepintado: false,
+          multiplicadorTinte: 0.90,
+          grosorBorde: 0.85,
+          colorRespaldo: Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                icon: const Icon(
+                  Icons.aspect_ratio_rounded,
+                  color: Colors.white,
+                  size: 21,
+                ),
+                tooltip: 'Ajuste de pantalla',
+                padding: const EdgeInsets.all(7),
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                onPressed: alMostrarModalAspecto,
               ),
-              tooltip: 'Ajuste de pantalla',
-              padding: const EdgeInsets.all(8),
-              constraints: const BoxConstraints(),
-              onPressed: alMostrarModalAspecto,
-            ),
-            const SizedBox(width: 12),
-            IconButton(
-              icon: Icon(
-                esPantallaCompletaHorizontal
-                    ? Icons.fullscreen_exit_rounded
-                    : Icons.fullscreen_rounded,
-                color: Colors.white,
-                size: 25,
+              const SizedBox(width: 2),
+              IconButton(
+                icon: Icon(
+                  esPantallaCompletaHorizontal
+                      ? Icons.fullscreen_exit_rounded
+                      : Icons.fullscreen_rounded,
+                  color: Colors.white,
+                  size: 24,
+                ),
+                tooltip: esPantallaCompletaHorizontal
+                    ? 'Modo vertical'
+                    : 'Pantalla completa',
+                padding: const EdgeInsets.all(7),
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                onPressed: alAlternarOrientacion,
               ),
-              tooltip: esPantallaCompletaHorizontal
-                  ? 'Modo vertical'
-                  : 'Pantalla completa',
-              padding: const EdgeInsets.all(8),
-              constraints: const BoxConstraints(),
-              onPressed: alAlternarOrientacion,
-            ),
-            const SizedBox(width: 8),
-            IconButton(
-              icon: const Icon(
-                Icons.more_horiz_rounded,
-                color: Colors.white,
-                size: 24,
+              const SizedBox(width: 2),
+              IconButton(
+                icon: const Icon(
+                  Icons.more_horiz_rounded,
+                  color: Colors.white,
+                  size: 23,
+                ),
+                padding: const EdgeInsets.all(7),
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                tooltip: 'Más opciones',
+                onPressed: () => _abrirPanelOpciones(context),
               ),
-              padding: const EdgeInsets.all(8),
-              constraints: const BoxConstraints(),
-              tooltip: 'Más opciones',
-              onPressed: () => _abrirPanelOpciones(context),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -1026,54 +1048,58 @@ class _PastillaCapituloActual extends StatelessWidget {
               child: Semantics(
                 button: alPresionar != null,
                 label: 'Capítulo actual: ${cap.titulo}',
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: alPresionar,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.45),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.14),
-                          width: 0.7,
+                child: SuperficieGlass(
+                  borderRadius: BorderRadius.circular(8),
+                  esBotonReproductor: true,
+                  aislarRepintado: false,
+                  multiplicadorTinte: 0.90,
+                  grosorBorde: 0.75,
+                  colorRespaldo: Colors.black.withValues(alpha: 0.45),
+                  bordeRespaldo: Border.all(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    width: 0.7,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: alPresionar,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
                         ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.bookmarks_rounded,
-                            color: ColoresApp.acentoPrimario,
-                            size: 12,
-                          ),
-                          const SizedBox(width: 5),
-                          Flexible(
-                            child: Text(
-                              '${idx + 1}. ${cap.titulo}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.bookmarks_rounded,
+                              color: ColoresApp.acentoPrimario,
+                              size: 12,
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                '${idx + 1}. ${cap.titulo}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                          ),
-                          if (alPresionar != null) ...[
-                            const SizedBox(width: 2),
-                            const Icon(
-                              Icons.chevron_right_rounded,
-                              color: Colors.white60,
-                              size: 14,
-                            ),
+                            if (alPresionar != null) ...[
+                              const SizedBox(width: 2),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                color: Colors.white60,
+                                size: 14,
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -1105,36 +1131,41 @@ class _InsigniaEstadoHud extends StatelessWidget {
     return Semantics(
       button: alPresionar != null,
       label: etiqueta,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: alPresionar,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.56),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: color.withValues(alpha: 0.60),
-                width: 0.9,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icono, color: color, size: 12.5),
-                const SizedBox(width: 4),
-                Text(
-                  etiqueta,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+      child: SuperficieGlass(
+        borderRadius: BorderRadius.circular(10),
+        esBotonReproductor: true,
+        aislarRepintado: false,
+        multiplicadorTinte: 1.0,
+        colorBorde: color.withValues(alpha: 0.60),
+        grosorBorde: 0.9,
+        colorRespaldo: Colors.black.withValues(alpha: 0.56),
+        bordeRespaldo: Border.all(
+          color: color.withValues(alpha: 0.60),
+          width: 0.9,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: alPresionar,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icono, color: color, size: 12.5),
+                  const SizedBox(width: 4),
+                  Text(
+                    etiqueta,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1226,15 +1257,17 @@ class _IndicadorHoraBateriaHudState extends State<_IndicadorHoraBateriaHud> {
             !_bateria.cargando &&
             (_bateria.porcentaje ?? 100) <= 15;
 
-        return Container(
+        return SuperficieGlass(
+          borderRadius: BorderRadius.circular(8),
+          esBotonReproductor: true,
+          aislarRepintado: false,
+          multiplicadorTinte: 0.90,
+          grosorBorde: 0.75,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.45),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.12),
-              width: 0.7,
-            ),
+          colorRespaldo: Colors.black.withValues(alpha: 0.45),
+          bordeRespaldo: Border.all(
+            color: Colors.white.withValues(alpha: 0.12),
+            width: 0.7,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -1618,34 +1651,87 @@ class _BotonRielLateral extends StatelessWidget {
       child: Semantics(
         button: true,
         label: tooltip,
-        child: conFondoCircular
-            ? SuperficieGlass(
-                esCircular: true,
-                esBotonReproductor: true,
-                multiplicadorTinte: 0.82,
-                grosorBorde: 0.85,
-                colorRespaldo: Colors.black.withValues(alpha: 0.36),
-                bordeRespaldo: Border.all(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  width: 0.8,
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: alPresionar,
-                    customBorder: const CircleBorder(),
-                    child: contenido,
+            child: conFondoCircular
+                ? SuperficieGlass(
+                    esCircular: true,
+                    esBotonReproductor: true,
+                    multiplicadorTinte: 0.82,
+                    grosorBorde: 0.85,
+                    colorRespaldo: Colors.black.withValues(alpha: 0.36),
+                    bordeRespaldo: Border.all(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      width: 0.8,
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: alPresionar,
+                        customBorder: const CircleBorder(),
+                        child: contenido,
+                      ),
+                    ),
+                  )
+                : Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: alPresionar,
+                      borderRadius: BorderRadius.circular(19),
+                      child: contenido,
+                    ),
                   ),
-                ),
-              )
-            : Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: alPresionar,
-                  borderRadius: BorderRadius.circular(19),
-                  child: contenido,
-                ),
+      ),
+    );
+  }
+}
+
+/// Botón circular ligero con Glassmorphism opcional para los controles del reproductor.
+class _BotonCircularGlass extends StatelessWidget {
+  final IconData icono;
+  final String tooltip;
+  final double tamano;
+  final double tamanoIcono;
+  final bool habilitado;
+  final VoidCallback? alPresionar;
+
+  const _BotonCircularGlass({
+    required this.icono,
+    required this.tooltip,
+    this.tamano = 44,
+    this.tamanoIcono = 26,
+    this.habilitado = true,
+    this.alPresionar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorIcono = habilitado ? Colors.white : Colors.white24;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        enabled: habilitado,
+        label: tooltip,
+        child: SuperficieGlass(
+          esCircular: true,
+          esBotonReproductor: true,
+          aislarRepintado: false,
+          multiplicadorTinte: habilitado ? 0.78 : 0.45,
+          grosorBorde: 0.85,
+          colorBorde: habilitado ? null : Colors.white.withValues(alpha: 0.08),
+          colorRespaldo: Colors.transparent,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: habilitado ? alPresionar : null,
+              customBorder: const CircleBorder(),
+              child: SizedBox(
+                width: tamano,
+                height: tamano,
+                child: Icon(icono, color: colorIcono, size: tamanoIcono),
               ),
+            ),
+          ),
+        ),
       ),
     );
   }

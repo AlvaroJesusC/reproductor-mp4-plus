@@ -356,7 +356,9 @@ class PestanaRecientesState extends State<PestanaRecientes>
             ),
           ],
 
-          const SliverToBoxAdapter(child: SizedBox(height: 88)),
+          SliverToBoxAdapter(
+            child: SizedBox(height: 88 + MediaQuery.paddingOf(context).bottom),
+          ),
         ],
       ),
     );

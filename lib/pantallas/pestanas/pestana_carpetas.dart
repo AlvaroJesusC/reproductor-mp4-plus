@@ -852,7 +852,11 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
                 ),
               ),
 
-            const SliverToBoxAdapter(child: SizedBox(height: 80)),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 80 + MediaQuery.paddingOf(context).bottom,
+              ),
+            ),
           ],
         ),
         ),
@@ -892,7 +896,10 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
             physics: const BouncingScrollPhysics(
               parent: AlwaysScrollableScrollPhysics(),
             ),
-            padding: const EdgeInsets.only(top: 8, bottom: 80),
+            padding: EdgeInsets.only(
+              top: 8,
+              bottom: 80 + MediaQuery.paddingOf(context).bottom,
+            ),
             itemCount: widget.carpetasGlobales.length,
             itemBuilder: (context, index) {
               final carpeta = widget.carpetasGlobales[index];

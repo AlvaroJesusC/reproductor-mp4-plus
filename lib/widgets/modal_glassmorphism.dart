@@ -154,15 +154,15 @@ class _ModalGlassmorphismState extends State<ModalGlassmorphism> {
                   _CajaInterruptorGlass(
                     titulo: 'Activar efecto Glassmorphism',
                     subtitulo: _config.activo
-                        ? 'Aplica desenfoque en el mini-reproductor flotante'
-                        : 'Desactivado · Usa fondos translúcidos sin blur GPU',
+                        ? 'Aplica desenfoque en barra de navegación y mini-reproductor'
+                        : 'Desactivado · Usa fondos sólidos/translúcidos sin blur GPU',
                     valor: _config.activo,
                     alCambiar: (val) =>
                         _confirmar(_config.copyWith(activo: val)),
                   ),
                   const SizedBox(height: 8),
 
-                  // 3. Sub-interruptor específico para botones puntuales del reproductor
+                  // 3. Sub-interruptor específico para botones del reproductor
                   Opacity(
                     opacity: _config.activo ? 1.0 : 0.45,
                     child: IgnorePointer(
@@ -170,8 +170,8 @@ class _ModalGlassmorphismState extends State<ModalGlassmorphism> {
                       child: _CajaInterruptorGlass(
                         titulo: 'En botones del reproductor',
                         subtitulo: _config.aplicarEnBotonesReproductor
-                            ? 'Play/Pausa, atrás, minimizar, saltar intro, 2x, bloqueo y OSD'
-                            : 'Solo el mini-reproductor usa vidrio esmerilado',
+                            ? 'Todos los botones, cápsulas inferiores, insignias y OSD'
+                            : 'Solo la barra inferior y el mini-reproductor usan vidrio',
                         valor: _config.aplicarEnBotonesReproductor,
                         alCambiar: (val) => _confirmar(
                           _config.copyWith(aplicarEnBotonesReproductor: val),
@@ -632,7 +632,7 @@ class _VistaPreviaGlass extends StatelessWidget {
                       const SizedBox(width: 7),
                       const Expanded(
                         child: Text(
-                          'Mini-reproductor flotante',
+                          'Barra y mini-reproductor',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

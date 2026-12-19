@@ -649,11 +649,11 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
                                 child: GridView.builder(
                                   controller: _controladorScrollCuadricula,
                                   key: const PageStorageKey('grid_videos'),
-                                  padding: const EdgeInsets.fromLTRB(
+                                  padding: EdgeInsets.fromLTRB(
                                     14,
                                     6,
                                     14,
-                                    84,
+                                    84 + MediaQuery.paddingOf(context).bottom,
                                   ),
                                   cacheExtent: 380,
                                   physics: const BouncingScrollPhysics(
@@ -720,9 +720,10 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
                               controller: _controladorScrollLista,
                               key: const PageStorageKey('lista_videos'),
                               itemExtent: 86,
-                              padding: const EdgeInsets.only(
+                              padding: EdgeInsets.only(
                                 top: 4,
-                                bottom: 84,
+                                bottom:
+                                    84 + MediaQuery.paddingOf(context).bottom,
                               ),
                               cacheExtent: 380,
                               physics: const BouncingScrollPhysics(

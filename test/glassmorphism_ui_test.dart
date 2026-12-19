@@ -131,6 +131,28 @@ void main() {
       await tester.pump();
       expect(find.byType(BackdropFilter), findsOneWidget);
     });
+
+    testWidgets('soporta borde superior personalizado sin recorte redondeado', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SuperficieGlass(
+              borderRadius: BorderRadius.zero,
+              recortarContenido: false,
+              bordeActivo: Border(
+                top: BorderSide(color: Colors.white24, width: 1.0),
+              ),
+              child: Text('Barra'),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(BackdropFilter), findsOneWidget);
+      expect(find.byType(ClipRect), findsOneWidget);
+    });
   });
 
   group('ModalGlassmorphism', () {

@@ -41,6 +41,10 @@ class SuperficieGlass extends StatelessWidget {
   /// Grosor del borde cuando el efecto está activo.
   final double grosorBorde;
 
+  /// Si se indica, reemplaza el borde perimetral por uno personalizado
+  /// (por ejemplo, solo el borde superior para la barra de navegación inferior).
+  final BoxBorder? bordeActivo;
+
   /// Sombras opcionales aplicadas fuera del recorte.
   final List<BoxShadow>? sombras;
 
@@ -70,6 +74,7 @@ class SuperficieGlass extends StatelessWidget {
     this.multiplicadorTinte = 1.0,
     this.colorBorde,
     this.grosorBorde = 1.0,
+    this.bordeActivo,
     this.sombras,
     this.colorRespaldo = const Color(0x80000000),
     this.bordeRespaldo,
@@ -117,10 +122,13 @@ class SuperficieGlass extends StatelessWidget {
       0.14,
       0.78,
     );
-    final bordeEfectivo = Border.all(
-      color: colorBorde ?? Colors.white.withValues(alpha: config.opacidadBorde),
-      width: grosorBorde,
-    );
+    final bordeEfectivo =
+        bordeActivo ??
+        Border.all(
+          color:
+              colorBorde ?? Colors.white.withValues(alpha: config.opacidadBorde),
+          width: grosorBorde,
+        );
     final reflejoAlfa = config.opacidadReflejo;
 
     final capaCristal = BackdropFilter(
@@ -148,7 +156,9 @@ class SuperficieGlass extends StatelessWidget {
 
     final Widget recortado = esCircular
         ? ClipOval(child: capaCristal)
-        : ClipRRect(borderRadius: radioEfectivo, child: capaCristal);
+        : (radioEfectivo == BorderRadius.zero
+              ? ClipRect(child: capaCristal)
+              : ClipRRect(borderRadius: radioEfectivo, child: capaCristal));
 
     final Widget conSombra = (sombras != null && sombras!.isNotEmpty)
         ? DecoratedBox(

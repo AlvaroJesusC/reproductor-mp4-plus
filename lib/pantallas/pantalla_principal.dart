@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../constantes/colores_app.dart';
 import '../modelos/modelo_carpeta_video.dart';
+import '../modelos/modelo_config_glassmorphism.dart';
 import '../modelos/modelo_orden_videos.dart';
 import '../modelos/modelo_video.dart';
 import '../servicios/servicio_almacenamiento_video.dart';
@@ -13,6 +14,7 @@ import '../widgets/dialogo_actualizacion.dart';
 import '../widgets/micro_interacciones.dart';
 import '../widgets/modal_opacidad_paneles.dart';
 import '../widgets/modal_orden_videos.dart';
+import '../widgets/superficie_glass.dart';
 import '../modulos/pip/envoltorio_pip_scaffold.dart';
 import '../modulos/pip/gestor_pip_global.dart';
 import 'pantalla_reproductor.dart';
@@ -590,6 +592,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
       onPopInvokedWithResult: (didPop, result) => _manejarRetroceso(didPop),
       child: EnvoltorioPipScaffold(
         child: Scaffold(
+          extendBody: true,
           appBar: AppBar(
             toolbarHeight: 62,
             title: Row(
@@ -887,13 +890,34 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
               ),
             ),
           ),
-          bottomNavigationBar: DecoratedBox(
-            decoration: const BoxDecoration(
-              border: Border(
-                top: BorderSide(color: ColoresApp.bordeSutil, width: 0.8),
-              ),
-            ),
+          bottomNavigationBar: ValueListenableBuilder<ConfigGlassmorphism>(
+            valueListenable: ServicioPreferencias.configGlassmorphismNotifier,
+            builder: (context, configGlass, child) {
+              return SuperficieGlass(
+                configOverride: configGlass,
+                borderRadius: BorderRadius.zero,
+                recortarContenido: false,
+                colorTinte: ColoresApp.fondoSecundario,
+                multiplicadorTinte: 1.05,
+                bordeActivo: Border(
+                  top: BorderSide(
+                    color: Colors.white.withValues(
+                      alpha: configGlass.opacidadBorde,
+                    ),
+                    width: 0.9,
+                  ),
+                ),
+                colorRespaldo: ColoresApp.fondoSecundario,
+                bordeRespaldo: const Border(
+                  top: BorderSide(color: ColoresApp.bordeSutil, width: 0.8),
+                ),
+                child: child!,
+              );
+            },
             child: NavigationBar(
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              shadowColor: Colors.transparent,
               selectedIndex: _indicePestana,
               onDestinationSelected: _seleccionarPestana,
               destinations: [
