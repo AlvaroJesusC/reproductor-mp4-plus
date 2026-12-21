@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_carpeta_video.dart';
 import '../../modelos/modelo_orden_videos.dart';
 import '../../servicios/servicio_almacenamiento_video.dart';
+import '../../servicios/servicio_gestor_archivos.dart';
 import '../../servicios/servicio_preferencias.dart';
 import '../../widgets/barra_indice_alfabetico.dart';
+import '../../widgets/dialogos_gestor_archivos.dart';
 import '../../widgets/micro_interacciones.dart';
 import '../../widgets/modal_orden_videos.dart';
 import '../../widgets/tarjeta_carpeta.dart';
@@ -46,8 +49,11 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
   bool _estaCargandoDirectorio = false;
   bool _modoTodasLasCarpetas = false;
   bool _mostrarCarpetasOcultas = false;
+  final Set<String> _rutasSeleccionadas = {};
   CriterioOrdenVideos _criterioOrden =
       ServicioPreferencias.criterioOrdenNotifier.value;
+
+  bool get _enModoSeleccion => _rutasSeleccionadas.isNotEmpty;
 
   final ScrollController _scrollControllerMigas = ScrollController();
   final Map<String, ScrollController> _scrollControllersPorRuta = {};
@@ -89,6 +95,9 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
     ServicioPreferencias.criterioOrdenNotifier.addListener(
       _alCambiarCriterioGlobal,
     );
+    ServicioGestorArchivos.versionArchivos.addListener(
+      _alCambiarArchivosGlobal,
+    );
     _cargarRutaConfigurada();
   }
 
@@ -97,6 +106,9 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
     ServicioPreferencias.criterioOrdenNotifier.removeListener(
       _alCambiarCriterioGlobal,
     );
+    ServicioGestorArchivos.versionArchivos.removeListener(
+      _alCambiarArchivosGlobal,
+    );
     _scrollControllerMigas.dispose();
     for (final ctrl in _scrollControllersPorRuta.values) {
       ctrl.dispose();
@@ -104,6 +116,21 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
     _scrollControllersPorRuta.clear();
     _scrollControllerTodas.dispose();
     super.dispose();
+  }
+
+  void _alCambiarArchivosGlobal() {
+    if (!mounted) return;
+    _cacheDirectorios.clear();
+    if (_rutasSeleccionadas.isNotEmpty) {
+      setState(() {
+        _rutasSeleccionadas.clear();
+      });
+    }
+    if (!_modoTodasLasCarpetas && _rutaActualExploracion != null) {
+      unawaited(
+        _navegarADirectorio(_rutaActualExploracion!, forzarRecarga: true),
+      );
+    }
   }
 
   void _alCambiarCriterioGlobal() {
@@ -282,6 +309,7 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
         : null;
 
     setState(() {
+      _rutasSeleccionadas.clear();
       _direccionTransicion = esRetroceso ? -1 : 1;
       _modoTodasLasCarpetas = false;
       if (limpiarPila) {
@@ -342,6 +370,13 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
   /// Método público para retroceder cuando se presiona el botón Atrás del sistema.
   /// Devuelve true si retrocedió dentro de las carpetas, o false si ya está en la raíz.
   bool retrocederSiEsPosible() {
+    if (_enModoSeleccion) {
+      setState(() {
+        _rutasSeleccionadas.clear();
+      });
+      return true;
+    }
+
     if (_modoTodasLasCarpetas) {
       if (_rutaRaizPersonalizada != null) {
         _navegarADirectorio(_rutaRaizPersonalizada!, limpiarPila: true);
@@ -355,6 +390,165 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
       return true;
     }
     return false;
+  }
+
+  bool _puedeRenombrarDirectorioActual() {
+    final ruta = _rutaActualExploracion;
+    if (_modoTodasLasCarpetas || ruta == null || ruta.isEmpty) return false;
+    final norm = ruta.endsWith(Platform.pathSeparator) && ruta.length > 1
+        ? ruta.substring(0, ruta.length - 1)
+        : ruta;
+    return norm != '/storage/emulated/0' && norm != '/';
+  }
+
+  String _reemplazarPrefijoRuta(
+    String ruta,
+    String carpetaAnterior,
+    String carpetaNueva,
+  ) {
+    final sep = Platform.pathSeparator;
+    final prefijo = carpetaAnterior.endsWith(sep)
+        ? carpetaAnterior
+        : '$carpetaAnterior$sep';
+    final prefijoNuevo = carpetaNueva.endsWith(sep)
+        ? carpetaNueva
+        : '$carpetaNueva$sep';
+    if (ruta == carpetaAnterior) return carpetaNueva;
+    if (ruta.startsWith(prefijo)) {
+      return '$prefijoNuevo${ruta.substring(prefijo.length)}';
+    }
+    return ruta;
+  }
+
+  Future<void> _renombrarCarpeta(ModeloCarpetaVideo carpeta) async {
+    final resultado = await DialogosGestorArchivos.mostrarRenombrarCarpeta(
+      context,
+      rutaCarpeta: carpeta.ruta,
+      nombreActual: carpeta.nombre,
+    );
+    if (resultado == null || !resultado.exito || resultado.rutaResultante == null) {
+      return;
+    }
+    final nuevaRuta = resultado.rutaResultante!;
+    if (nuevaRuta == carpeta.ruta) return;
+
+    _cacheDirectorios.clear();
+    if (_rutaRaizPersonalizada != null) {
+      _rutaRaizPersonalizada = _reemplazarPrefijoRuta(
+        _rutaRaizPersonalizada!,
+        carpeta.ruta,
+        nuevaRuta,
+      );
+    }
+    for (var i = 0; i < _pilaNavegacionRutas.length; i++) {
+      _pilaNavegacionRutas[i] = _reemplazarPrefijoRuta(
+        _pilaNavegacionRutas[i],
+        carpeta.ruta,
+        nuevaRuta,
+      );
+    }
+    if (_rutaActualExploracion != null) {
+      _rutaActualExploracion = _reemplazarPrefijoRuta(
+        _rutaActualExploracion!,
+        carpeta.ruta,
+        nuevaRuta,
+      );
+    }
+    if (!_modoTodasLasCarpetas && _rutaActualExploracion != null && mounted) {
+      await _navegarADirectorio(_rutaActualExploracion!, forzarRecarga: true);
+    }
+  }
+
+  Future<void> _renombrarCarpetaActual() async {
+    if (!_puedeRenombrarDirectorioActual()) return;
+    final ruta = _rutaActualExploracion!;
+    final nombre =
+        _resultadoActual?.nombreActual ?? ruta.split(Platform.pathSeparator).last;
+    await _renombrarCarpeta(
+      ModeloCarpetaVideo(ruta: ruta, nombre: nombre, videos: const []),
+    );
+  }
+
+  Future<void> _crearSubcarpetaAqui() async {
+    final ruta = _rutaActualExploracion;
+    if (_modoTodasLasCarpetas || ruta == null || ruta.isEmpty) return;
+    final resultado = await DialogosGestorArchivos.mostrarCrearCarpeta(
+      context,
+      directorioPadre: ruta,
+    );
+    if (resultado != null && resultado.exito && mounted) {
+      _cacheDirectorios.clear();
+      await _navegarADirectorio(ruta, forzarRecarga: true);
+    }
+  }
+
+  Future<void> _pegarEnDirectorio(String rutaDestino) async {
+    final resultado = await DialogosGestorArchivos.pegarEnCarpeta(
+      context,
+      rutaDestino: rutaDestino,
+    );
+    if (resultado != null && resultado.exito && mounted) {
+      _cacheDirectorios.clear();
+      if (!_modoTodasLasCarpetas && _rutaActualExploracion != null) {
+        await _navegarADirectorio(_rutaActualExploracion!, forzarRecarga: true);
+      }
+    }
+  }
+
+  void _alternarSeleccionVideo(String ruta) {
+    unawaited(HapticFeedback.selectionClick());
+    setState(() {
+      if (!_rutasSeleccionadas.remove(ruta)) {
+        _rutasSeleccionadas.add(ruta);
+      }
+    });
+  }
+
+  void _cortarSeleccionados() {
+    if (_rutasSeleccionadas.isEmpty) return;
+    unawaited(HapticFeedback.selectionClick());
+    final cantidad = _rutasSeleccionadas.length;
+    ServicioGestorArchivos.cortarVideos(_rutasSeleccionadas);
+    setState(() {
+      _rutasSeleccionadas.clear();
+    });
+    DialogosGestorArchivos.mostrarAviso(
+      context,
+      cantidad == 1
+          ? 'Video cortado. Abre la carpeta destino y pulsa "Pegar aquí".'
+          : '$cantidad videos cortados. Abre la carpeta destino y pulsa "Pegar aquí".',
+    );
+  }
+
+  void _copiarSeleccionados() {
+    if (_rutasSeleccionadas.isEmpty) return;
+    unawaited(HapticFeedback.selectionClick());
+    final cantidad = _rutasSeleccionadas.length;
+    ServicioGestorArchivos.copiarVideos(_rutasSeleccionadas);
+    setState(() {
+      _rutasSeleccionadas.clear();
+    });
+    DialogosGestorArchivos.mostrarAviso(
+      context,
+      cantidad == 1
+          ? 'Video copiado. Abre la carpeta destino y pulsa "Pegar aquí".'
+          : '$cantidad videos copiados. Abre la carpeta destino y pulsa "Pegar aquí".',
+    );
+  }
+
+  void _alternarSeleccionarTodosVideos() {
+    final videos = _resultadoActual?.videosDirectos ?? const [];
+    if (videos.isEmpty) return;
+    unawaited(HapticFeedback.selectionClick());
+    setState(() {
+      if (_rutasSeleccionadas.length >= videos.length) {
+        _rutasSeleccionadas.clear();
+      } else {
+        _rutasSeleccionadas
+          ..clear()
+          ..addAll(videos.map((v) => v.ruta));
+      }
+    });
   }
 
   /// Abre el selector de directorios para que el usuario elija su carpeta personalizada.
@@ -416,6 +610,31 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
         children: [
           // 1. BARRA DE MIGAS DE PAN (BREADCRUMBS) ESTILO EXPLORADOR CINEMÁTICO
           _construirBarraMigasDePan(),
+
+          // 1.5 BARRA DE SELECCIÓN MÚLTIPLE O PORTAPAPELES (CORTAR / COPIAR / PEGAR)
+          if (_enModoSeleccion)
+            BarraSeleccionVideos(
+              cantidadSeleccionada: _rutasSeleccionadas.length,
+              totalDisponibles: _resultadoActual?.videosDirectos.length ?? 0,
+              alCortar: _cortarSeleccionados,
+              alCopiar: _copiarSeleccionados,
+              alAlternarSeleccionarTodos: _alternarSeleccionarTodosVideos,
+              alCancelar: () {
+                setState(() {
+                  _rutasSeleccionadas.clear();
+                });
+              },
+            )
+          else
+            BarraPortapapelesArchivos(
+              nombreDestino: !_modoTodasLasCarpetas
+                  ? _resultadoActual?.nombreActual
+                  : null,
+              alPegarAqui:
+                  (!_modoTodasLasCarpetas && _rutaActualExploracion != null)
+                  ? () => _pegarEnDirectorio(_rutaActualExploracion!)
+                  : null,
+            ),
 
           // 2. LISTA DE ELEMENTOS VIRTUALIZADA CON TRANSICIÓN DIRECCIONAL FLUIDA
           Expanded(
@@ -551,17 +770,18 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
             onPressed: _mostrarModalOrden,
           ),
 
-          // Botón directo para seleccionar carpeta raíz
-          IconButton(
-            icon: const Icon(
-              Icons.create_new_folder_outlined,
-              color: ColoresApp.textoSecundario,
-              size: 20,
+          // Botón rápido para crear nueva subcarpeta en el directorio actual
+          if (!_modoTodasLasCarpetas && _rutaActualExploracion != null)
+            IconButton(
+              icon: const Icon(
+                Icons.create_new_folder_outlined,
+                color: ColoresApp.textoSecundario,
+                size: 20,
+              ),
+              tooltip: 'Nueva carpeta',
+              visualDensity: VisualDensity.compact,
+              onPressed: _crearSubcarpetaAqui,
             ),
-            tooltip: 'Elegir Carpeta Raíz',
-            visualDensity: VisualDensity.compact,
-            onPressed: _elegirNuevaCarpetaRaiz,
-          ),
 
           // Menú de opciones de la barra de migas
           PopupMenuButton<String>(
@@ -576,7 +796,11 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
               side: const BorderSide(color: ColoresApp.bordeSutil, width: 1),
             ),
             onSelected: (opcion) async {
-              if (opcion == 'cambiar_raiz') {
+              if (opcion == 'nueva_carpeta') {
+                await _crearSubcarpetaAqui();
+              } else if (opcion == 'renombrar_actual') {
+                await _renombrarCarpetaActual();
+              } else if (opcion == 'cambiar_raiz') {
                 _elegirNuevaCarpetaRaiz();
               } else if (opcion == 'alternar_ocultos') {
                 setState(() {
@@ -599,6 +823,46 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
               }
             },
             itemBuilder: (ctx) => [
+              if (!_modoTodasLasCarpetas && _rutaActualExploracion != null)
+                PopupMenuItem(
+                  value: 'nueva_carpeta',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.create_new_folder_rounded,
+                        color: ColoresApp.acentoPrimario,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 10),
+                      const Flexible(
+                        child: Text(
+                          'Nueva carpeta aquí',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (_puedeRenombrarDirectorioActual())
+                PopupMenuItem(
+                  value: 'renombrar_actual',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.drive_file_rename_outline_rounded,
+                        color: ColoresApp.acentoSecundario,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 10),
+                      const Flexible(
+                        child: Text(
+                          'Renombrar carpeta actual',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               PopupMenuItem(
                 value: 'cambiar_raiz',
                 child: Row(
@@ -802,6 +1066,8 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
                       alPresionar: () {
                         _navegarADirectorio(subcarpeta.ruta);
                       },
+                      alRenombrar: () => _renombrarCarpeta(subcarpeta),
+                      alPegarAqui: () => _pegarEnDirectorio(subcarpeta.ruta),
                     ),
                   );
                 },
@@ -814,11 +1080,22 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
                     final video = videos[index];
+                    final seleccionado = _rutasSeleccionadas.contains(
+                      video.ruta,
+                    );
                     return RepaintBoundary(
                       key: ValueKey(video.ruta),
                       child: TarjetaVideo(
                         video: video,
+                        modoSeleccion: _enModoSeleccion,
+                        estaSeleccionado: seleccionado,
+                        alMantenerPresionado: () =>
+                            _alternarSeleccionVideo(video.ruta),
                         alPresionar: () async {
+                          if (_enModoSeleccion) {
+                            _alternarSeleccionVideo(video.ruta);
+                            return;
+                          }
                           await PantallaReproductor.abrir(
                             context,
                             video,
@@ -910,6 +1187,8 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
                   alPresionar: () {
                     unawaited(_navegarADirectorio(carpeta.ruta));
                   },
+                  alRenombrar: () => _renombrarCarpeta(carpeta),
+                  alPegarAqui: () => _pegarEnDirectorio(carpeta.ruta),
                 ),
               );
             },

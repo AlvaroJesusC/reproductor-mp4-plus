@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,9 +6,11 @@ import 'package:flutter/services.dart';
 import '../constantes/colores_app.dart';
 import '../modelos/modelo_video.dart';
 import '../servicios/servicio_duracion_video.dart';
+import '../servicios/servicio_gestor_archivos.dart';
 import '../servicios/servicio_miniaturas_video.dart';
 import '../servicios/servicio_preferencias.dart';
 import 'dialogo_informacion_video.dart';
+import 'dialogos_gestor_archivos.dart';
 
 /// Maneja de forma compartida las acciones del menú contextual de una tarjeta de video.
 Future<void> _manejarOpcionMenuVideo({
@@ -21,6 +24,41 @@ Future<void> _manejarOpcionMenuVideo({
 }) async {
   if (opcion == 'reproducir') {
     alPresionar();
+    return;
+  }
+
+  if (opcion == 'renombrar') {
+    final resultado = await DialogosGestorArchivos.mostrarRenombrarVideo(
+      context,
+      video: video,
+    );
+    if (resultado != null && resultado.exito) {
+      alActualizar?.call();
+    }
+    return;
+  }
+
+  if (opcion == 'cortar') {
+    unawaited(HapticFeedback.selectionClick());
+    ServicioGestorArchivos.cortarVideos([video.ruta]);
+    if (context.mounted) {
+      DialogosGestorArchivos.mostrarAviso(
+        context,
+        'Video cortado. Abre una carpeta y pulsa "Pegar aquí".',
+      );
+    }
+    return;
+  }
+
+  if (opcion == 'copiar') {
+    unawaited(HapticFeedback.selectionClick());
+    ServicioGestorArchivos.copiarVideos([video.ruta]);
+    if (context.mounted) {
+      DialogosGestorArchivos.mostrarAviso(
+        context,
+        'Video copiado. Abre una carpeta y pulsa "Pegar aquí".',
+      );
+    }
     return;
   }
 
@@ -111,6 +149,54 @@ List<PopupMenuEntry<String>> _construirOpcionesMenuVideo({
           const SizedBox(width: 10),
           const Flexible(
             child: Text('Reproducir', overflow: TextOverflow.ellipsis),
+          ),
+        ],
+      ),
+    ),
+    PopupMenuItem(
+      value: 'renombrar',
+      child: Row(
+        children: [
+          Icon(
+            Icons.edit_rounded,
+            color: ColoresApp.acentoSecundario,
+            size: 18,
+          ),
+          const SizedBox(width: 10),
+          const Flexible(
+            child: Text('Renombrar', overflow: TextOverflow.ellipsis),
+          ),
+        ],
+      ),
+    ),
+    PopupMenuItem(
+      value: 'cortar',
+      child: Row(
+        children: [
+          Icon(
+            Icons.content_cut_rounded,
+            color: ColoresApp.acentoAmbar,
+            size: 18,
+          ),
+          const SizedBox(width: 10),
+          const Flexible(
+            child: Text('Cortar', overflow: TextOverflow.ellipsis),
+          ),
+        ],
+      ),
+    ),
+    PopupMenuItem(
+      value: 'copiar',
+      child: Row(
+        children: [
+          Icon(
+            Icons.content_copy_rounded,
+            color: ColoresApp.acentoAzul,
+            size: 18,
+          ),
+          const SizedBox(width: 10),
+          const Flexible(
+            child: Text('Copiar', overflow: TextOverflow.ellipsis),
           ),
         ],
       ),
@@ -246,6 +332,9 @@ class _ResolvedorDuracionVideo extends StatelessWidget {
 class TarjetaVideo extends StatelessWidget {
   final ModeloVideo video;
   final VoidCallback alPresionar;
+  final VoidCallback? alMantenerPresionado;
+  final bool modoSeleccion;
+  final bool estaSeleccionado;
   final VoidCallback? alReiniciarProgreso;
   final VoidCallback? alAlternarFavorito;
   final VoidCallback? alActualizar;
@@ -254,6 +343,9 @@ class TarjetaVideo extends StatelessWidget {
     super.key,
     required this.video,
     required this.alPresionar,
+    this.alMantenerPresionado,
+    this.modoSeleccion = false,
+    this.estaSeleccionado = false,
     this.alReiniciarProgreso,
     this.alAlternarFavorito,
     this.alActualizar,
@@ -275,16 +367,21 @@ class TarjetaVideo extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3.5),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: ColoresApp.fondoTarjeta,
+              color: estaSeleccionado
+                  ? ColoresApp.acentoPrimario.withValues(alpha: 0.14)
+                  : ColoresApp.fondoTarjeta,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: ColoresApp.bordeSutil,
-                width: 0.9,
+                color: estaSeleccionado
+                    ? ColoresApp.acentoPrimario
+                    : ColoresApp.bordeSutil,
+                width: estaSeleccionado ? 1.3 : 0.9,
               ),
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(12),
               onTap: alPresionar,
+              onLongPress: alMantenerPresionado,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(9, 7, 4, 7),
                 child: Row(
@@ -491,8 +588,22 @@ class TarjetaVideo extends StatelessWidget {
                       ),
                     ),
 
-                    // Menú contextual refinado (⋮)
-                    PopupMenuButton<String>(
+                    // Indicador de selección o menú contextual refinado (⋮)
+                    if (modoSeleccion)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Icon(
+                          estaSeleccionado
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          color: estaSeleccionado
+                              ? ColoresApp.acentoPrimario
+                              : ColoresApp.textoSecundario,
+                          size: 22,
+                        ),
+                      )
+                    else
+                      PopupMenuButton<String>(
                       icon: const Icon(
                         Icons.more_vert_rounded,
                         color: ColoresApp.textoSecundario,
@@ -586,6 +697,9 @@ class TarjetaVideo extends StatelessWidget {
 class TarjetaVideoCuadricula extends StatelessWidget {
   final ModeloVideo video;
   final VoidCallback alPresionar;
+  final VoidCallback? alMantenerPresionado;
+  final bool modoSeleccion;
+  final bool estaSeleccionado;
   final VoidCallback? alReiniciarProgreso;
   final VoidCallback? alAlternarFavorito;
   final VoidCallback? alActualizar;
@@ -594,6 +708,9 @@ class TarjetaVideoCuadricula extends StatelessWidget {
     super.key,
     required this.video,
     required this.alPresionar,
+    this.alMantenerPresionado,
+    this.modoSeleccion = false,
+    this.estaSeleccionado = false,
     this.alReiniciarProgreso,
     this.alAlternarFavorito,
     this.alActualizar,
@@ -625,18 +742,23 @@ class TarjetaVideoCuadricula extends StatelessWidget {
 
         return DecoratedBox(
           decoration: BoxDecoration(
-            color: ColoresApp.fondoTarjeta,
+            color: estaSeleccionado
+                ? ColoresApp.acentoPrimario.withValues(alpha: 0.14)
+                : ColoresApp.fondoTarjeta,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: esFavorito
-                  ? ColoresApp.acentoFavorito.withValues(alpha: 0.42)
-                  : ColoresApp.bordeSutil,
-              width: 1,
+              color: estaSeleccionado
+                  ? ColoresApp.acentoPrimario
+                  : (esFavorito
+                        ? ColoresApp.acentoFavorito.withValues(alpha: 0.42)
+                        : ColoresApp.bordeSutil),
+              width: estaSeleccionado ? 1.5 : 1,
             ),
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: alPresionar,
+            onLongPress: alMantenerPresionado,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -798,7 +920,18 @@ class TarjetaVideoCuadricula extends StatelessWidget {
                               ),
                             ),
                           ),
-                          PopupMenuButton<String>(
+                          if (modoSeleccion)
+                            Icon(
+                              estaSeleccionado
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              size: 18,
+                              color: estaSeleccionado
+                                  ? ColoresApp.acentoPrimario
+                                  : ColoresApp.textoSecundario,
+                            )
+                          else
+                            PopupMenuButton<String>(
                             icon: const Icon(
                               Icons.more_vert_rounded,
                               size: 16,

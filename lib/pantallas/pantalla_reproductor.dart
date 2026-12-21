@@ -329,10 +329,10 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   int _indiceCapituloOSD = 0;
   Timer? _temporizadorOcultarOSD;
 
-  // Fast-Seeking por Keyframes instantáneo (~20-50 ms) en ±10s y arrastre:
-  // el primer toque se despacha en 0 ms; toques consecutivos coalescen 45 ms
-  // para mantener respuesta instantánea sin saturar MediaCodec.
-  static const Duration _debounceRafagaSalto = Duration(milliseconds: 45);
+  // Fast-Seeking por Keyframes en arrastre continuo y saltos exactos en ±10s:
+  // el primer toque se despacha en 0 ms; toques consecutivos en ráfaga
+  // coalescen 80 ms para evitar colisiones en MediaCodec sin perder precisión.
+  static const Duration _debounceRafagaSalto = Duration(milliseconds: 80);
   bool _arrastrandoScrubber = false;
   DateTime _ultimoFastSeekTimestamp = DateTime.fromMillisecondsSinceEpoch(0);
   final AcumuladorSaltoRapido _acumuladorSalto = AcumuladorSaltoRapido(
@@ -1628,12 +1628,13 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     });
   }
 
-  /// Ejecuta un seek nativo por keyframes instantáneo (`absolute+keyframes`,
-  /// ~20–50 ms en ±10 s y arrastre) o exacto (`absolute+exact` solo en búsqueda
-  /// fina), usando cola single-flight para no saturar `libmpv`/`MediaCodec`.
+  /// Ejecuta un seek nativo exacto (`hr-seek=yes` en saltos ±10 s y al soltar
+  /// barra/arrastre) o rápido por keyframes (`absolute+keyframes` solo durante
+  /// arrastre continuo), usando cola single-flight para no saturar
+  /// `libmpv`/`MediaCodec`.
   void _despacharSeek(
     int destinoMs, {
-    bool exacto = false,
+    bool exacto = true,
     bool confirmarSalto = false,
   }) {
     if (!_estaInicializado || _estaSaliendo) return;
@@ -1674,22 +1675,22 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     }));
   }
 
-  Future<void> _ejecutarSeekNativo(int destinoMs, {bool exacto = false}) async {
+  Future<void> _ejecutarSeekNativo(int destinoMs, {bool exacto = true}) async {
     try {
-      if (exacto) {
+      if (!exacto) {
         final dynamic platform = _reproductor.platform;
         if (platform != null) {
           final segundos = (destinoMs / 1000.0).toStringAsFixed(4);
           await platform.command(<String>[
             'seek',
             segundos,
-            'absolute+exact',
+            'absolute+keyframes',
           ]);
           return;
         }
       }
-      // Con `hr-seek=no` en el motor, `_reproductor.seek()` salta al keyframe
-      // más cercano en ~20-50 ms y sincroniza limpiamente `state.completed`.
+      // Con `hr-seek=yes` en el motor, `_reproductor.seek()` aterriza en el
+      // segundo exacto sin rebotar al keyframe anterior y sincroniza `completed`.
       await _reproductor.seek(Duration(milliseconds: destinoMs));
     } catch (_) {}
   }
@@ -1702,7 +1703,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     final pendienteMs = _saltoPendienteDespachoMs;
     _saltoPendienteDespachoMs = null;
     if (pendienteMs != null && _estaInicializado && !_estaSaliendo) {
-      _despacharSeek(pendienteMs, exacto: false, confirmarSalto: true);
+      _despacharSeek(pendienteMs, exacto: true, confirmarSalto: true);
     }
   }
 
@@ -1779,7 +1780,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
 
     if (!esToqueConsecutivoRafaga && !_seekEnVuelo) {
       _saltoPendienteDespachoMs = null;
-      _despacharSeek(resultado.destinoMs, exacto: false, confirmarSalto: true);
+      _despacharSeek(resultado.destinoMs, exacto: true, confirmarSalto: true);
     } else {
       _saltoPendienteDespachoMs = resultado.destinoMs;
       _temporizadorDespachoSalto = Timer(_debounceRafagaSalto, () {
@@ -1789,7 +1790,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         if (destinoFinalMs != null) {
           _despacharSeek(
             destinoFinalMs,
-            exacto: false,
+            exacto: true,
             confirmarSalto: true,
           );
         }
@@ -1841,15 +1842,14 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   Future<void> _finalizarCambioProgreso(double ratio) async {
     if (!_estaInicializado || _estaSaliendo) return;
     _arrastrandoScrubber = false;
-    final usarExacto = _controladorVistaPrevia.estado.value.enBusquedaFina;
     final duracionMs = _reproductor.state.duration.inMilliseconds;
     final objetivoMs = _controladorVistaPrevia.alFinalizarArrastre(
       ratioFallback: ratio,
       duracionMs: duracionMs,
     );
     _actualizarProgreso(posicionMs: objetivoMs);
-    // Búsqueda instantánea por keyframe en arrastre normal; exacta al usar búsqueda fina.
-    _despacharSeek(objetivoMs, exacto: usarExacto);
+    // Salto exacto al soltar la barra para aterrizar en el segundo elegido.
+    _despacharSeek(objetivoMs, exacto: true);
     _programarGuardadoTrasSeek(objetivoMs);
     _reiniciarTemporizadorOcultarControles();
   }
@@ -4004,7 +4004,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     if (_modoGestoActivo == _ModoGestoTactil.seek) {
       _arrastrandoScrubber = false;
       _actualizarProgreso(posicionMs: _posicionSeekArrastreMs);
-      _despacharSeek(_posicionSeekArrastreMs, exacto: false);
+      _despacharSeek(_posicionSeekArrastreMs, exacto: true);
       _programarGuardadoTrasSeek(_posicionSeekArrastreMs);
       _reiniciarTemporizadorOcultarControles();
     }

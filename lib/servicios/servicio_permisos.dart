@@ -58,6 +58,39 @@ class ServicioPermisos {
     }
   }
 
+  /// Verifica si la app cuenta con permiso para organizar archivos
+  /// (renombrar carpetas/videos, cortar, copiar y pegar) en el almacenamiento.
+  static Future<bool> tienePermisoGestionArchivos() async {
+    if (!Platform.isAndroid) return true;
+
+    final androidInfo = await DeviceInfoPlugin().androidInfo;
+    final sdkInt = androidInfo.version.sdkInt;
+
+    if (sdkInt >= 30) {
+      return await Permission.manageExternalStorage.isGranted;
+    }
+    return await Permission.storage.isGranted;
+  }
+
+  /// Solicita el permiso de escritura/gestión de archivos según la versión de Android.
+  static Future<bool> solicitarPermisoGestionArchivos() async {
+    if (!Platform.isAndroid) return true;
+
+    final androidInfo = await DeviceInfoPlugin().androidInfo;
+    final sdkInt = androidInfo.version.sdkInt;
+
+    if (sdkInt >= 30) {
+      if (await Permission.manageExternalStorage.isGranted) {
+        return true;
+      }
+      final estado = await Permission.manageExternalStorage.request();
+      return estado.isGranted;
+    }
+
+    final estado = await Permission.storage.request();
+    return estado.isGranted;
+  }
+
   /// Abre la configuración del sistema para que el usuario active los permisos manualmente.
   static Future<bool> abrirAjustesApp() async {
     return await openAppSettings();

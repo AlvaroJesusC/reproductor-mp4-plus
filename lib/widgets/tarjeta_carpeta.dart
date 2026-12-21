@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../constantes/colores_app.dart';
 import '../modelos/modelo_carpeta_video.dart';
+import '../servicios/servicio_gestor_archivos.dart';
 
 /// Elemento de lista estilizado para carpetas con estética de colecciones multimedia,
 /// barra de progreso discreta y cero capas `Clip.antiAlias` para 144Hz limpios.
@@ -9,12 +10,16 @@ class TarjetaCarpeta extends StatelessWidget {
   final ModeloCarpetaVideo carpeta;
   final VoidCallback alPresionar;
   final VoidCallback? alReproducirTodo;
+  final VoidCallback? alRenombrar;
+  final VoidCallback? alPegarAqui;
 
   const TarjetaCarpeta({
     super.key,
     required this.carpeta,
     required this.alPresionar,
     this.alReproducirTodo,
+    this.alRenombrar,
+    this.alPegarAqui,
   });
 
   String _construirTextoResumen({int completados = 0}) {
@@ -235,6 +240,10 @@ class TarjetaCarpeta extends StatelessWidget {
                   onSelected: (opcion) {
                     if (opcion == 'abrir') {
                       alPresionar();
+                    } else if (opcion == 'renombrar') {
+                      alRenombrar?.call();
+                    } else if (opcion == 'pegar_aqui') {
+                      alPegarAqui?.call();
                     } else if (opcion == 'copiar_ruta') {
                       Clipboard.setData(ClipboardData(text: carpeta.ruta));
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -245,36 +254,94 @@ class TarjetaCarpeta extends StatelessWidget {
                       );
                     }
                   },
-                  itemBuilder: (ctx) => [
-                    PopupMenuItem(
-                      value: 'abrir',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.folder_open_rounded,
-                            color: ColoresApp.acentoSecundario,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 10),
-                          const Text('Abrir carpeta'),
-                        ],
+                  itemBuilder: (ctx) {
+                    final portapapeles =
+                        ServicioGestorArchivos.portapapelesNotifier.value;
+                    final puedePegar =
+                        alPegarAqui != null &&
+                        portapapeles != null &&
+                        !portapapeles.estaVacio;
+                    return [
+                      PopupMenuItem(
+                        value: 'abrir',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.folder_open_rounded,
+                              color: ColoresApp.acentoSecundario,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 10),
+                            const Flexible(
+                              child: Text(
+                                'Abrir carpeta',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'copiar_ruta',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.copy_rounded,
-                            color: ColoresApp.textoSecundario,
-                            size: 18,
+                      if (alRenombrar != null)
+                        PopupMenuItem(
+                          value: 'renombrar',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.drive_file_rename_outline_rounded,
+                                color: ColoresApp.acentoPrimario,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 10),
+                              const Flexible(
+                                child: Text(
+                                  'Renombrar carpeta',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
                           ),
-                          SizedBox(width: 10),
-                          Text('Copiar ruta'),
-                        ],
+                        ),
+                      if (puedePegar)
+                        PopupMenuItem(
+                          value: 'pegar_aqui',
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.content_paste_rounded,
+                                color: ColoresApp.acentoVerde,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 10),
+                              Flexible(
+                                child: Text(
+                                  'Pegar aquí (${portapapeles.cantidad})',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const PopupMenuItem(
+                        value: 'copiar_ruta',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.copy_rounded,
+                              color: ColoresApp.textoSecundario,
+                              size: 18,
+                            ),
+                            SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                'Copiar ruta',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ];
+                  },
                 ),
               ],
             ),

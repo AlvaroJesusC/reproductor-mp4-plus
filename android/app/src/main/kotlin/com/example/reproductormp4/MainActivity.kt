@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -175,6 +176,20 @@ class MainActivity : FlutterActivity() {
                 }
                 "cancelarExtraccionFramesAviso" -> {
                     generacionFramesAviso.incrementAndGet()
+                    result.success(true)
+                }
+                "notificarMediaScanner" -> {
+                    val rutas = call.argument<List<String>>("rutas")
+                    if (!rutas.isNullOrEmpty()) {
+                        try {
+                            MediaScannerConnection.scanFile(
+                                applicationContext,
+                                rutas.toTypedArray(),
+                                null,
+                                null
+                            )
+                        } catch (_: Exception) {}
+                    }
                     result.success(true)
                 }
                 else -> result.notImplemented()

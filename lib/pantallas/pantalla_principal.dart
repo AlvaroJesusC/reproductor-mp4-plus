@@ -7,6 +7,7 @@ import '../modelos/modelo_config_glassmorphism.dart';
 import '../modelos/modelo_orden_videos.dart';
 import '../modelos/modelo_video.dart';
 import '../servicios/servicio_almacenamiento_video.dart';
+import '../servicios/servicio_gestor_archivos.dart';
 import '../servicios/servicio_permisos.dart';
 import '../servicios/servicio_preferencias.dart';
 import '../servicios/servicio_actualizador.dart';
@@ -68,6 +69,9 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     ServicioPreferencias.versionProgreso.addListener(_alCambiarProgresoGlobal);
+    ServicioGestorArchivos.versionArchivos.addListener(
+      _alCambiarArchivosGlobal,
+    );
     _verificarPermisosYRecargar();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _verificarActualizacionesSilencioso();
@@ -79,6 +83,9 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
     WidgetsBinding.instance.removeObserver(this);
     ServicioPreferencias.versionProgreso.removeListener(
       _alCambiarProgresoGlobal,
+    );
+    ServicioGestorArchivos.versionArchivos.removeListener(
+      _alCambiarArchivosGlobal,
     );
     _timerActualizacion?.cancel();
     _controladorPaginas.dispose();
@@ -103,6 +110,11 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
     if (esRutaActual) {
       unawaited(_actualizarProgresoEnMemoria());
     }
+  }
+
+  void _alCambiarArchivosGlobal() {
+    if (!mounted) return;
+    unawaited(_cargarVideos(forzarLimpiezaCache: true));
   }
 
   Future<void> _verificarPermisosYRecargar() async {
@@ -340,7 +352,17 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
       return;
     }
 
-    // 1. Si estamos en la pestaña Carpetas, retroceder dentro de las subcarpetas/series/temporadas
+    // 1. Si estamos en la pestaña Videos con selección múltiple activa, cancelarla primero
+    if (_indicePestana == 1) {
+      final seCanceloSeleccion =
+          _clavePestanaVideos.currentState?.cancelarSeleccionSiActiva() ??
+          false;
+      if (seCanceloSeleccion) {
+        return;
+      }
+    }
+
+    // 1.5 Si estamos en la pestaña Carpetas, retroceder dentro de las subcarpetas/series/temporadas
     if (_indicePestana == 2) {
       final seManejoInternamente =
           _clavePestanaCarpetas.currentState?.retrocederSiEsPosible() ?? false;
@@ -817,6 +839,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                       alRefrescar: () =>
                           _cargarVideos(forzarLimpiezaCache: true),
                       alActualizar: _actualizarProgresoEnMemoria,
+                      alIrACarpetas: () => _seleccionarPestana(2),
                     ),
                     PestanaCarpetas(
                       key: _clavePestanaCarpetas,

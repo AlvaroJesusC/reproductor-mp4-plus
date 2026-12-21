@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_orden_videos.dart';
 import '../../modelos/modelo_video.dart';
+import '../../servicios/servicio_gestor_archivos.dart';
 import '../../servicios/servicio_preferencias.dart';
 import '../../widgets/barra_indice_alfabetico.dart';
+import '../../widgets/dialogos_gestor_archivos.dart';
 import '../../widgets/micro_interacciones.dart';
 import '../../widgets/modal_orden_videos.dart';
 import '../../widgets/tarjeta_video.dart';
@@ -30,12 +32,14 @@ class PestanaTodosLosVideos extends StatefulWidget {
   final List<ModeloVideo> videos;
   final Future<void> Function() alRefrescar;
   final VoidCallback alActualizar;
+  final VoidCallback? alIrACarpetas;
 
   const PestanaTodosLosVideos({
     super.key,
     required this.videos,
     required this.alRefrescar,
     required this.alActualizar,
+    this.alIrACarpetas,
   });
 
   @override
@@ -55,8 +59,75 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
       ServicioPreferencias.criterioOrdenNotifier.value;
   FiltroCategoria _filtroCategoria = FiltroCategoria.todos;
   bool _modoCuadricula = false;
+  final Set<String> _rutasSeleccionadas = {};
   late List<ModeloVideo> _videosVisibles;
   Map<FiltroCategoria, int> _conteosCategorias = const {};
+
+  bool get _enModoSeleccion => _rutasSeleccionadas.isNotEmpty;
+
+  /// Cancela el modo de selección múltiple si está activo (usado por botón Atrás).
+  bool cancelarSeleccionSiActiva() {
+    if (!_enModoSeleccion) return false;
+    setState(() {
+      _rutasSeleccionadas.clear();
+    });
+    return true;
+  }
+
+  void _alternarSeleccionVideo(String ruta) {
+    unawaited(HapticFeedback.selectionClick());
+    setState(() {
+      if (!_rutasSeleccionadas.remove(ruta)) {
+        _rutasSeleccionadas.add(ruta);
+      }
+    });
+  }
+
+  void _cortarSeleccionados() {
+    if (_rutasSeleccionadas.isEmpty) return;
+    unawaited(HapticFeedback.selectionClick());
+    final cantidad = _rutasSeleccionadas.length;
+    ServicioGestorArchivos.cortarVideos(_rutasSeleccionadas);
+    setState(() {
+      _rutasSeleccionadas.clear();
+    });
+    DialogosGestorArchivos.mostrarAviso(
+      context,
+      cantidad == 1
+          ? 'Video cortado. Ve a Carpetas para pegarlo.'
+          : '$cantidad videos cortados. Ve a Carpetas para pegarlos.',
+    );
+  }
+
+  void _copiarSeleccionados() {
+    if (_rutasSeleccionadas.isEmpty) return;
+    unawaited(HapticFeedback.selectionClick());
+    final cantidad = _rutasSeleccionadas.length;
+    ServicioGestorArchivos.copiarVideos(_rutasSeleccionadas);
+    setState(() {
+      _rutasSeleccionadas.clear();
+    });
+    DialogosGestorArchivos.mostrarAviso(
+      context,
+      cantidad == 1
+          ? 'Video copiado. Ve a Carpetas para pegarlo.'
+          : '$cantidad videos copiados. Ve a Carpetas para pegarlos.',
+    );
+  }
+
+  void _alternarSeleccionarTodos() {
+    if (_videosVisibles.isEmpty) return;
+    unawaited(HapticFeedback.selectionClick());
+    setState(() {
+      if (_rutasSeleccionadas.length >= _videosVisibles.length) {
+        _rutasSeleccionadas.clear();
+      } else {
+        _rutasSeleccionadas
+          ..clear()
+          ..addAll(_videosVisibles.map((v) => v.ruta));
+      }
+    });
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -263,6 +334,22 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
 
     return Column(
       children: [
+        if (_enModoSeleccion)
+          BarraSeleccionVideos(
+            cantidadSeleccionada: _rutasSeleccionadas.length,
+            totalDisponibles: videosFiltrados.length,
+            alCortar: _cortarSeleccionados,
+            alCopiar: _copiarSeleccionados,
+            alAlternarSeleccionarTodos: _alternarSeleccionarTodos,
+            alCancelar: () {
+              setState(() {
+                _rutasSeleccionadas.clear();
+              });
+            },
+          )
+        else
+          BarraPortapapelesArchivos(alIrACarpetas: widget.alIrACarpetas),
+
         // 1. BARRA DE BÚSQUEDA CON ENFOQUE ANIMADO Y ACCIONES
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
@@ -669,11 +756,21 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
                                   itemCount: videosFiltrados.length,
                                   itemBuilder: (context, index) {
                                     final video = videosFiltrados[index];
+                                    final seleccionado = _rutasSeleccionadas
+                                        .contains(video.ruta);
                                     return RepaintBoundary(
                                       key: ValueKey(video.ruta),
                                       child: TarjetaVideoCuadricula(
                                         video: video,
+                                        modoSeleccion: _enModoSeleccion,
+                                        estaSeleccionado: seleccionado,
+                                        alMantenerPresionado: () =>
+                                            _alternarSeleccionVideo(video.ruta),
                                         alPresionar: () async {
+                                          if (_enModoSeleccion) {
+                                            _alternarSeleccionVideo(video.ruta);
+                                            return;
+                                          }
                                           await PantallaReproductor.abrir(
                                             context,
                                             video,
@@ -732,11 +829,21 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
                               itemCount: videosFiltrados.length,
                               itemBuilder: (context, index) {
                                 final video = videosFiltrados[index];
+                                final seleccionado = _rutasSeleccionadas
+                                    .contains(video.ruta);
                                 return RepaintBoundary(
                                   key: ValueKey(video.ruta),
                                   child: TarjetaVideo(
                                     video: video,
+                                    modoSeleccion: _enModoSeleccion,
+                                    estaSeleccionado: seleccionado,
+                                    alMantenerPresionado: () =>
+                                        _alternarSeleccionVideo(video.ruta),
                                     alPresionar: () async {
+                                      if (_enModoSeleccion) {
+                                        _alternarSeleccionVideo(video.ruta);
+                                        return;
+                                      }
                                       await PantallaReproductor.abrir(
                                         context,
                                         video,

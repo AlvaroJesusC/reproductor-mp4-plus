@@ -40,6 +40,9 @@ class ColoresApp {
   static const Color acentoFavorito = Color(
     0xFFFCD34D,
   ); // Oro claro para estrellas de favoritos
+  static const Color acentoError = Color(
+    0xFFEF4444,
+  ); // Rojo legible para avisos de error en modo oscuro
 
   // Textos
   static const Color textoPrincipal = Color(0xFFF8FAFC); // Blanco slate nítido

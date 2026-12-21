@@ -314,6 +314,167 @@ class ServicioPreferencias {
     await prefs.remove(_prefClaveCarpetaRaiz);
   }
 
+  /// Migra el progreso, duración, historial, favoritos y estado completado de
+  /// un video cuando es renombrado o movido (cortar y pegar) a otra ruta.
+  static Future<void> migrarRutaVideo(
+    String rutaAnterior,
+    String rutaNueva,
+  ) {
+    if (rutaAnterior == rutaNueva) return Future<void>.value();
+    return _encolarEscrituraProgreso(() async {
+      final prefs = await _obtenerInstancia();
+
+      final pos = prefs.getInt('pos_$rutaAnterior');
+      final dur = prefs.getInt('dur_$rutaAnterior');
+      final fecha = prefs.getInt('fecha_$rutaAnterior');
+
+      if (pos != null) {
+        await prefs.setInt('pos_$rutaNueva', pos);
+        await prefs.remove('pos_$rutaAnterior');
+      }
+      if (dur != null && dur > 0) {
+        await prefs.setInt('dur_$rutaNueva', dur);
+        await prefs.remove('dur_$rutaAnterior');
+      }
+      if (fecha != null) {
+        await prefs.setInt('fecha_$rutaNueva', fecha);
+        await prefs.remove('fecha_$rutaAnterior');
+      }
+
+      // Actualizar favoritos
+      final favStr = prefs.getString(_prefClaveFavoritos);
+      if (favStr != null && favStr.isNotEmpty) {
+        try {
+          final lista = (jsonDecode(favStr) as List)
+              .map((e) => e.toString())
+              .toSet();
+          if (lista.remove(rutaAnterior)) {
+            lista.add(rutaNueva);
+            await prefs.setString(_prefClaveFavoritos, jsonEncode(lista.toList()));
+          }
+        } catch (_) {}
+      }
+
+      // Actualizar completados
+      final completados = _leerCompletadosDesdePrefs(prefs);
+      if (completados.remove(rutaAnterior)) {
+        completados.add(rutaNueva);
+        await prefs.setString(
+          _prefClaveCompletados,
+          jsonEncode(completados.toList()),
+        );
+      }
+
+      // Actualizar historial de recientes preservando el orden
+      final histStr = prefs.getString(_prefClaveHistorial);
+      if (histStr != null && histStr.isNotEmpty) {
+        try {
+          final lista = (jsonDecode(histStr) as List)
+              .map((e) => e.toString())
+              .toList();
+          var cambio = false;
+          for (var i = 0; i < lista.length; i++) {
+            if (lista[i] == rutaAnterior) {
+              lista[i] = rutaNueva;
+              cambio = true;
+            }
+          }
+          if (cambio) {
+            await prefs.setString(_prefClaveHistorial, jsonEncode(lista));
+          }
+        } catch (_) {}
+      }
+
+      notificarCambioProgreso();
+    });
+  }
+
+  /// Migra en bloque todas las rutas guardadas bajo [rutaCarpetaAnterior]
+  /// cuando una carpeta es renombrada a [rutaCarpetaNueva].
+  static Future<void> migrarPrefijoCarpeta(
+    String rutaCarpetaAnterior,
+    String rutaCarpetaNueva,
+  ) {
+    if (rutaCarpetaAnterior == rutaCarpetaNueva) return Future<void>.value();
+    return _encolarEscrituraProgreso(() async {
+      final prefs = await _obtenerInstancia();
+      final sep = rutaCarpetaAnterior.contains('\\') ? '\\' : '/';
+      final prefijoAnt = rutaCarpetaAnterior.endsWith(sep)
+          ? rutaCarpetaAnterior
+          : '$rutaCarpetaAnterior$sep';
+      final prefijoNuevo = rutaCarpetaNueva.endsWith(sep)
+          ? rutaCarpetaNueva
+          : '$rutaCarpetaNueva$sep';
+
+      String reemplazarRuta(String ruta) {
+        if (ruta == rutaCarpetaAnterior) return rutaCarpetaNueva;
+        if (ruta.startsWith(prefijoAnt)) {
+          return '$prefijoNuevo${ruta.substring(prefijoAnt.length)}';
+        }
+        return ruta;
+      }
+
+      // Migrar claves individuales pos_, dur_, fecha_
+      final claves = prefs.getKeys().toList(growable: false);
+      for (final clave in claves) {
+        for (final pref in const ['pos_', 'dur_', 'fecha_']) {
+          if (!clave.startsWith(pref)) continue;
+          final rutaOriginal = clave.substring(pref.length);
+          final rutaActualizada = reemplazarRuta(rutaOriginal);
+          if (rutaActualizada != rutaOriginal) {
+            final valor = prefs.getInt(clave);
+            if (valor != null) {
+              await prefs.setInt('$pref$rutaActualizada', valor);
+            }
+            await prefs.remove(clave);
+          }
+        }
+      }
+
+      // Migrar favoritos
+      final favStr = prefs.getString(_prefClaveFavoritos);
+      if (favStr != null && favStr.isNotEmpty) {
+        try {
+          final original = (jsonDecode(favStr) as List)
+              .map((e) => e.toString())
+              .toList();
+          final migrados = original.map(reemplazarRuta).toSet().toList();
+          await prefs.setString(_prefClaveFavoritos, jsonEncode(migrados));
+        } catch (_) {}
+      }
+
+      // Migrar completados
+      final completados = _leerCompletadosDesdePrefs(prefs);
+      if (completados.isNotEmpty) {
+        final migrados = completados.map(reemplazarRuta).toSet().toList();
+        await prefs.setString(_prefClaveCompletados, jsonEncode(migrados));
+      }
+
+      // Migrar historial
+      final histStr = prefs.getString(_prefClaveHistorial);
+      if (histStr != null && histStr.isNotEmpty) {
+        try {
+          final original = (jsonDecode(histStr) as List)
+              .map((e) => e.toString())
+              .toList();
+          final migrados = original.map(reemplazarRuta).toList();
+          await prefs.setString(_prefClaveHistorial, jsonEncode(migrados));
+        } catch (_) {}
+      }
+
+      // Migrar carpeta raíz personalizada si estaba dentro o era la carpeta renombrada
+      final raizGuardada = prefs.getString(_prefClaveCarpetaRaiz);
+      if (raizGuardada != null && raizGuardada.isNotEmpty) {
+        final nuevaRaiz = reemplazarRuta(raizGuardada);
+        if (nuevaRaiz != raizGuardada) {
+          await prefs.setString(_prefClaveCarpetaRaiz, nuevaRaiz);
+        }
+      }
+
+      notificarCambioProgreso();
+    });
+  }
+
   // ===================== SISTEMA DE FAVORITOS =====================
   static const String _prefClaveFavoritos = 'videos_favoritos_v1';
 

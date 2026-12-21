@@ -21,8 +21,9 @@ class InstanciaMotorVideo {
 /// Pool precalentado (*Pre-Warmed Player Pool*) para `libmpv` / `media_kit`.
 ///
 /// Mantiene una instancia viva en reposo con aceleración por hardware,
-/// búsqueda instantánea por keyframes (`hr-seek=no` + `demuxer-readahead-secs=20`)
-/// y sin escaneo bloqueante de carpeta, reduciendo apertura y saltos a decenas de ms.
+/// búsqueda exacta con `hr-seek=yes` + `hr-seek-framedrop=yes` respaldada por
+/// caché local en RAM (`demuxer-readahead-secs=20`) y sin escaneo bloqueante de
+/// carpeta, logrando apertura rápida y saltos ±10 s precisos.
 class PiscinaReproductor {
   PiscinaReproductor._();
 
@@ -54,10 +55,11 @@ class PiscinaReproductor {
       setProp('hwdec', Platform.isAndroid ? 'mediacodec' : 'auto-safe'),
       setProp('hwdec-codecs', 'all'),
 
-      // Búsqueda instantánea por keyframes por defecto (~20-50 ms en vez de
-      // decodificar 150-240 frames de un GOP entero). La búsqueda fina solicita
-      // explícitamente `absolute+exact` cuando hace falta precisión al segundo.
-      setProp('hr-seek', 'no'),
+      // Búsqueda exacta por defecto con frame-drop rápido para que los saltos
+      // ±10 s, capítulos y soltado de barra aterricen en el segundo exacto sin
+      // rebotar al keyframe anterior en videos con GOP largo. El arrastre
+      // continuo solicita explícitamente `absolute+keyframes`.
+      setProp('hr-seek', 'yes'),
       setProp('hr-seek-framedrop', 'yes'),
       setProp('vd-lavc-fast', 'yes'),
       setProp('vd-lavc-dr', 'yes'),
@@ -198,7 +200,7 @@ class PiscinaReproductor {
         setProp('aid', 'auto'),
         setProp('sid', 'auto'),
         setProp('sub-visibility', 'no'),
-        setProp('hr-seek', 'no'),
+        setProp('hr-seek', 'yes'),
       ]);
 
       if (_enReposo == null) {
