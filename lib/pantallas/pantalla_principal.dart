@@ -34,7 +34,8 @@ class PantallaPrincipal extends StatefulWidget {
 
 class _PantallaPrincipalState extends State<PantallaPrincipal>
     with WidgetsBindingObserver {
-  int _indicePestana = 1; // Iniciar por defecto en "Videos"
+  final ValueNotifier<int> _indicePestanaNotifier = ValueNotifier<int>(1); // Iniciar por defecto en "Videos"
+  int get _indicePestana => _indicePestanaNotifier.value;
   bool _estaCargando = true;
   bool _estaActualizando = false;
   bool _tienePermiso = false;
@@ -45,8 +46,12 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
 
   // Controlador para transición fluida y deslizable entre pestañas a 144Hz
   late final PageController _controladorPaginas = PageController(
-    initialPage: _indicePestana,
+    initialPage: _indicePestanaNotifier.value,
   );
+  late final Listenable _listenableFab = Listenable.merge([
+    GestorPipGlobal.instancia.estadoPip,
+    _indicePestanaNotifier,
+  ]);
 
   // Claves para controlar la navegación interna y el scroll-to-top de cada pestaña
   final GlobalKey<PestanaRecientesState> _clavePestanaRecientes =
@@ -89,6 +94,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
     );
     _timerActualizacion?.cancel();
     _controladorPaginas.dispose();
+    _indicePestanaNotifier.dispose();
     super.dispose();
   }
 
@@ -291,8 +297,16 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
     }
   }
 
-  String _subtituloContextual() {
-    return switch (_indicePestana) {
+  Future<void> _refrescarBibliotecaForzado() {
+    return _cargarVideos(forzarLimpiezaCache: true);
+  }
+
+  void _irACarpetas() {
+    _seleccionarPestana(2);
+  }
+
+  String _subtituloContextual(int indice) {
+    return switch (indice) {
       0 => _videosRecientes.isNotEmpty
           ? 'Inicio · ${_videosRecientes.length} en progreso'
           : 'Inicio · Tu cine personal',
@@ -304,7 +318,8 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
 
   /// Cambia de pestaña con animación suave o vuelve al inicio si ya estaba seleccionada.
   void _seleccionarPestana(int idx) {
-    if (idx == _indicePestana) {
+    final actual = _indicePestana;
+    if (idx == actual) {
       unawaited(HapticFeedback.selectionClick());
       if (idx == 0) {
         _clavePestanaRecientes.currentState?.irAlInicio();
@@ -318,11 +333,10 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
       return;
     }
 
-    final distancia = (idx - _indicePestana).abs();
+    final distancia = (idx - actual).abs();
     unawaited(HapticFeedback.selectionClick());
-    setState(() {
-      _indicePestana = idx;
-    });
+    // Actualizar solo los oyentes puntuales (AppBar, NavigationBar, FAB) sin reconstruir el PageView.
+    _indicePestanaNotifier.value = idx;
     if (_controladorPaginas.hasClients) {
       if (distancia > 1) {
         // Evitar renderizar pestañas intermedias pesadas al saltar varias pestañas
@@ -336,9 +350,6 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
           ),
         );
       }
-    }
-    if (idx == 0) {
-      unawaited(_actualizarProgresoEnMemoria());
     }
   }
 
@@ -605,9 +616,6 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
       context,
       const Duration(milliseconds: 200),
     );
-    final mostrarReanudarRapido =
-        _videosRecientes.isNotEmpty &&
-        (_indicePestana == 1 || _indicePestana == 2);
 
     return PopScope(
       canPop: false,
@@ -672,37 +680,43 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                         ),
                       ),
                       const SizedBox(height: 1),
-                      AnimatedSwitcher(
-                        duration: duracionUi,
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
-                        transitionBuilder: (child, anim) {
-                          return FadeTransition(
-                            opacity: anim,
-                            child: SlideTransition(
-                              position: Tween<Offset>(
-                                begin: const Offset(0, 0.25),
-                                end: Offset.zero,
-                              ).animate(anim),
-                              child: child,
+                      ValueListenableBuilder<int>(
+                        valueListenable: _indicePestanaNotifier,
+                        builder: (context, indice, _) {
+                          final subtitulo = _subtituloContextual(indice);
+                          return AnimatedSwitcher(
+                            duration: duracionUi,
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, anim) {
+                              return FadeTransition(
+                                opacity: anim,
+                                child: SlideTransition(
+                                  position: Tween<Offset>(
+                                    begin: const Offset(0, 0.25),
+                                    end: Offset.zero,
+                                  ).animate(anim),
+                                  child: child,
+                                ),
+                              );
+                            },
+                            child: Align(
+                              key: ValueKey(subtitulo),
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                subtitulo,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: ColoresApp.textoSecundario,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w500,
+                                  letterSpacing: 0.1,
+                                ),
+                              ),
                             ),
                           );
                         },
-                        child: Align(
-                          key: ValueKey(_subtituloContextual()),
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                            _subtituloContextual(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: ColoresApp.textoSecundario,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w500,
-                              letterSpacing: 0.1,
-                            ),
-                          ),
-                        ),
                       ),
                     ],
                   ),
@@ -710,73 +724,80 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
               ],
             ),
             actions: [
-              AnimatedSwitcher(
-                duration: duracionUi,
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim,
-                  child: ScaleTransition(
-                    scale: Tween<double>(begin: 0.9, end: 1.0).animate(anim),
-                    child: child,
-                  ),
-                ),
-                child: mostrarReanudarRapido
-                    ? Padding(
-                        key: const ValueKey('btn_reanudar_rapido'),
-                        padding: const EdgeInsetsDirectional.only(end: 4),
-                        child: EfectoPresionSuave(
-                          escalaPresionado: 0.94,
-                          child: Tooltip(
-                            message:
-                                'Reanudar: ${_videosRecientes.first.nombreSinExtension}',
-                            child: Material(
-                              color: ColoresApp.acentoPrimario.withValues(
-                                alpha: 0.16,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(20),
-                                side: BorderSide(
-                                  color: ColoresApp.acentoSecundario.withValues(
-                                    alpha: 0.42,
+              ValueListenableBuilder<int>(
+                valueListenable: _indicePestanaNotifier,
+                builder: (context, indice, _) {
+                  final mostrarReanudarRapido =
+                      _videosRecientes.isNotEmpty &&
+                      (indice == 1 || indice == 2);
+                  return AnimatedSwitcher(
+                    duration: duracionUi,
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: anim,
+                      child: ScaleTransition(
+                        scale: Tween<double>(begin: 0.9, end: 1.0).animate(anim),
+                        child: child,
+                      ),
+                    ),
+                    child: mostrarReanudarRapido
+                        ? Padding(
+                            key: const ValueKey('btn_reanudar_rapido'),
+                            padding: const EdgeInsetsDirectional.only(end: 4),
+                            child: EfectoPresionSuave(
+                              escalaPresionado: 0.94,
+                              child: Tooltip(
+                                message:
+                                    'Reanudar: ${_videosRecientes.first.nombreSinExtension}',
+                                child: Material(
+                                  color: ColoresApp.acentoPrimario.withValues(
+                                    alpha: 0.16,
                                   ),
-                                  width: 1,
-                                ),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: InkWell(
-                                onTap: _reanudarUltimoVideo,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 11,
-                                    vertical: 6,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(20),
+                                    side: BorderSide(
+                                      color: ColoresApp.acentoSecundario
+                                          .withValues(alpha: 0.42),
+                                      width: 1,
+                                    ),
                                   ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.play_arrow_rounded,
-                                        color: ColoresApp.acentoSecundario,
-                                        size: 16,
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: _reanudarUltimoVideo,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 11,
+                                        vertical: 6,
                                       ),
-                                      const SizedBox(width: 4),
-                                      const Text(
-                                        'Reanudar',
-                                        style: TextStyle(
-                                          color: ColoresApp.textoPrincipal,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.play_arrow_rounded,
+                                            color: ColoresApp.acentoSecundario,
+                                            size: 16,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          const Text(
+                                            'Reanudar',
+                                            style: TextStyle(
+                                              color: ColoresApp.textoPrincipal,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                      )
-                    : const SizedBox.shrink(key: ValueKey('sin_reanudar')),
+                          )
+                        : const SizedBox.shrink(key: ValueKey('sin_reanudar')),
+                  );
+                },
               ),
               if (_estaActualizando)
                 Padding(
@@ -818,12 +839,9 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                   onPageChanged: (idx) {
                     if (_indicePestana != idx) {
                       unawaited(HapticFeedback.selectionClick());
-                      setState(() {
-                        _indicePestana = idx;
-                      });
-                      if (idx == 0) {
-                        unawaited(_actualizarProgresoEnMemoria());
-                      }
+                      // Sin setState en PantallaPrincipal: el PageView y sus pestañas
+                      // no se reconstruyen en mitad del swipe a 144Hz.
+                      _indicePestanaNotifier.value = idx;
                     }
                   },
                   children: [
@@ -836,16 +854,14 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                     PestanaTodosLosVideos(
                       key: _clavePestanaVideos,
                       videos: _todosLosVideos,
-                      alRefrescar: () =>
-                          _cargarVideos(forzarLimpiezaCache: true),
+                      alRefrescar: _refrescarBibliotecaForzado,
                       alActualizar: _actualizarProgresoEnMemoria,
-                      alIrACarpetas: () => _seleccionarPestana(2),
+                      alIrACarpetas: _irACarpetas,
                     ),
                     PestanaCarpetas(
                       key: _clavePestanaCarpetas,
                       carpetasGlobales: _carpetasVideos,
-                      alRefrescar: () =>
-                          _cargarVideos(forzarLimpiezaCache: true),
+                      alRefrescar: _refrescarBibliotecaForzado,
                       alActualizar: _actualizarProgresoEnMemoria,
                     ),
                     PestanaAjustes(
@@ -856,23 +872,17 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                     ),
                   ],
                 ),
-          floatingActionButton: ValueListenableBuilder<EstadoPip>(
-            valueListenable: GestorPipGlobal.instancia.estadoPip,
-            builder: (context, estado, child) {
+          floatingActionButton: ListenableBuilder(
+            listenable: _listenableFab,
+            builder: (context, child) {
               final visible =
-                  _indicePestana != 3 && estado != EstadoPip.minimizadoInApp;
-              return IgnorePointer(
-                ignoring: !visible,
-                child: AnimatedScale(
-                  scale: visible ? 1.0 : 0.72,
-                  duration: duracionUi,
-                  curve: Curves.easeOutCubic,
-                  child: AnimatedOpacity(
-                    opacity: visible ? 1.0 : 0.0,
-                    duration: duracionUi,
-                    child: child,
-                  ),
-                ),
+                  _indicePestana != 3 &&
+                  GestorPipGlobal.instancia.estadoPip.value !=
+                      EstadoPip.minimizadoInApp;
+              return _TransicionVisibilidadFab(
+                visible: visible,
+                duracion: duracionUi,
+                child: child!,
               );
             },
             child: EfectoPresionSuave(
@@ -895,8 +905,8 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                   boxShadow: [
                     BoxShadow(
                       color: ColoresApp.acentoPrimario.withValues(alpha: 0.34),
-                      blurRadius: 14,
-                      offset: const Offset(0, 4),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
                     ),
                   ],
                 ),
@@ -937,62 +947,140 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                 child: child!,
               );
             },
-            child: NavigationBar(
-              backgroundColor: Colors.transparent,
-              surfaceTintColor: Colors.transparent,
-              shadowColor: Colors.transparent,
-              selectedIndex: _indicePestana,
-              onDestinationSelected: _seleccionarPestana,
-              destinations: [
-                NavigationDestination(
-                  icon: Badge(
-                    isLabelVisible: _videosRecientes.isNotEmpty,
-                    label: Text('${_videosRecientes.length}'),
-                    backgroundColor: ColoresApp.acentoPrimario,
-                    textColor: ColoresApp.textoSobreAcento,
-                    child: const Icon(Icons.home_outlined),
-                  ),
-                  selectedIcon: Badge(
-                    isLabelVisible: _videosRecientes.isNotEmpty,
-                    label: Text('${_videosRecientes.length}'),
-                    backgroundColor: ColoresApp.acentoPrimario,
-                    textColor: ColoresApp.textoSobreAcento,
-                    child: Icon(
-                      Icons.home_rounded,
-                      color: ColoresApp.acentoSecundario,
+            child: ValueListenableBuilder<int>(
+              valueListenable: _indicePestanaNotifier,
+              builder: (context, indiceActivo, _) {
+                return NavigationBar(
+                  backgroundColor: Colors.transparent,
+                  surfaceTintColor: Colors.transparent,
+                  shadowColor: Colors.transparent,
+                  selectedIndex: indiceActivo,
+                  onDestinationSelected: _seleccionarPestana,
+                  destinations: [
+                    NavigationDestination(
+                      icon: Badge(
+                        isLabelVisible: _videosRecientes.isNotEmpty,
+                        label: Text('${_videosRecientes.length}'),
+                        backgroundColor: ColoresApp.acentoPrimario,
+                        textColor: ColoresApp.textoSobreAcento,
+                        child: const Icon(Icons.home_outlined),
+                      ),
+                      selectedIcon: Badge(
+                        isLabelVisible: _videosRecientes.isNotEmpty,
+                        label: Text('${_videosRecientes.length}'),
+                        backgroundColor: ColoresApp.acentoPrimario,
+                        textColor: ColoresApp.textoSobreAcento,
+                        child: Icon(
+                          Icons.home_rounded,
+                          color: ColoresApp.acentoSecundario,
+                        ),
+                      ),
+                      label: 'Inicio',
                     ),
-                  ),
-                  label: 'Inicio',
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.video_library_outlined),
-                  selectedIcon: Icon(
-                    Icons.video_library_rounded,
-                    color: ColoresApp.acentoSecundario,
-                  ),
-                  label: 'Videos',
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.folder_outlined),
-                  selectedIcon: Icon(
-                    Icons.folder_rounded,
-                    color: ColoresApp.acentoSecundario,
-                  ),
-                  label: 'Carpetas',
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.tune_outlined),
-                  selectedIcon: Icon(
-                    Icons.tune_rounded,
-                    color: ColoresApp.acentoSecundario,
-                  ),
-                  label: 'Ajustes',
-                ),
-              ],
+                    NavigationDestination(
+                      icon: const Icon(Icons.video_library_outlined),
+                      selectedIcon: Icon(
+                        Icons.video_library_rounded,
+                        color: ColoresApp.acentoSecundario,
+                      ),
+                      label: 'Videos',
+                    ),
+                    NavigationDestination(
+                      icon: const Icon(Icons.folder_outlined),
+                      selectedIcon: Icon(
+                        Icons.folder_rounded,
+                        color: ColoresApp.acentoSecundario,
+                      ),
+                      label: 'Carpetas',
+                    ),
+                    NavigationDestination(
+                      icon: const Icon(Icons.tune_outlined),
+                      selectedIcon: Icon(
+                        Icons.tune_rounded,
+                        color: ColoresApp.acentoSecundario,
+                      ),
+                      label: 'Ajustes',
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
       ),
     );
+  }
 }
+
+/// Transición del FAB en GPU usando [FadeTransition] + [ScaleTransition]
+/// (sin [AnimatedOpacity] / `saveLayer` por fotograma).
+class _TransicionVisibilidadFab extends StatefulWidget {
+  final bool visible;
+  final Duration duracion;
+  final Widget child;
+
+  const _TransicionVisibilidadFab({
+    required this.visible,
+    required this.duracion,
+    required this.child,
+  });
+
+  @override
+  State<_TransicionVisibilidadFab> createState() =>
+      _TransicionVisibilidadFabState();
+}
+
+class _TransicionVisibilidadFabState extends State<_TransicionVisibilidadFab>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.duracion,
+    value: widget.visible ? 1.0 : 0.0,
+  );
+  late final Animation<double> _curva = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInCubic,
+  );
+  late final Animation<double> _escala = Tween<double>(
+    begin: 0.72,
+    end: 1.0,
+  ).animate(_curva);
+
+  @override
+  void didUpdateWidget(covariant _TransicionVisibilidadFab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.duracion != widget.duracion) {
+      _controller.duration = widget.duracion;
+    }
+    if (oldWidget.visible != widget.visible) {
+      if (widget.duracion == Duration.zero) {
+        _controller.value = widget.visible ? 1.0 : 0.0;
+      } else if (widget.visible) {
+        unawaited(_controller.forward());
+      } else {
+        unawaited(_controller.reverse());
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      ignoring: !widget.visible,
+      child: FadeTransition(
+        opacity: _curva,
+        child: ScaleTransition(
+          scale: _escala,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
 }

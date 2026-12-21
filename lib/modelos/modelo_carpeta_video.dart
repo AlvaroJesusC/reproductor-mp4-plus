@@ -1,5 +1,12 @@
 import 'modelo_video.dart';
 
+/// Estadísticas agregadas precalculadas para pintar [TarjetaCarpeta] en O(1).
+typedef EstadisticasProgresoCarpeta = ({
+  int completados,
+  double progreso,
+  bool completa,
+});
+
 /// Representa una carpeta en el explorador de archivos.
 class ModeloCarpetaVideo {
   final String ruta;
@@ -8,6 +15,9 @@ class ModeloCarpetaVideo {
   final int cantidadVideosTotal;
   final int cantidadSubcarpetas;
 
+  int _versionEstadisticas = -1;
+  EstadisticasProgresoCarpeta? _estadisticasCache;
+
   ModeloCarpetaVideo({
     required this.ruta,
     required this.nombre,
@@ -15,6 +25,43 @@ class ModeloCarpetaVideo {
     this.cantidadVideosTotal = 0,
     this.cantidadSubcarpetas = 0,
   });
+
+  /// Calcula o devuelve desde caché en O(1) el progreso agregado de la carpeta
+  /// para [versionProgreso], evitando iterar todos los videos en cada `build()`.
+  EstadisticasProgresoCarpeta obtenerEstadisticasProgreso(int versionProgreso) {
+    final cache = _estadisticasCache;
+    if (cache != null && _versionEstadisticas == versionProgreso) {
+      return cache;
+    }
+
+    final totalConDatos = videos.length;
+    if (totalConDatos == 0) {
+      const vacio = (completados: 0, progreso: 0.0, completa: false);
+      _versionEstadisticas = versionProgreso;
+      _estadisticasCache = vacio;
+      return vacio;
+    }
+
+    var completados = 0;
+    var sumaProgreso = 0.0;
+    for (final v in videos) {
+      if (v.estaCompletado) {
+        completados++;
+        sumaProgreso += 1.0;
+      } else if (v.tieneProgreso) {
+        sumaProgreso += v.porcentajeVisto;
+      }
+    }
+    final progreso = (sumaProgreso / totalConDatos).clamp(0.0, 1.0);
+    final calculado = (
+      completados: completados,
+      progreso: progreso,
+      completa: completados == totalConDatos,
+    );
+    _versionEstadisticas = versionProgreso;
+    _estadisticasCache = calculado;
+    return calculado;
+  }
 
   /// Cantidad de videos directos en la carpeta.
   int get cantidadVideos => videos.length;

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../constantes/colores_app.dart';
 import '../modelos/modelo_carpeta_video.dart';
 import '../servicios/servicio_gestor_archivos.dart';
+import '../servicios/servicio_preferencias.dart';
 
 /// Elemento de lista estilizado para carpetas con estética de colecciones multimedia,
 /// barra de progreso discreta y cero capas `Clip.antiAlias` para 144Hz limpios.
@@ -52,23 +55,12 @@ class TarjetaCarpeta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final totalConDatos = carpeta.videos.length;
-    int completados = 0;
-    double sumaProgreso = 0.0;
-    if (totalConDatos > 0) {
-      for (final v in carpeta.videos) {
-        if (v.estaCompletado) {
-          completados++;
-          sumaProgreso += 1.0;
-        } else if (v.tieneProgreso) {
-          sumaProgreso += v.porcentajeVisto;
-        }
-      }
-    }
-    final progresoCarpeta = totalConDatos > 0
-        ? (sumaProgreso / totalConDatos).clamp(0.0, 1.0)
-        : 0.0;
-    final carpetaCompleta = totalConDatos > 0 && completados == totalConDatos;
+    final stats = carpeta.obtenerEstadisticasProgreso(
+      ServicioPreferencias.versionProgreso.value,
+    );
+    final completados = stats.completados;
+    final progresoCarpeta = stats.progreso;
+    final carpetaCompleta = stats.completa;
     final mostrarBarraProgreso = progresoCarpeta > 0.0;
     final resumen = _construirTextoResumen(completados: completados);
 
@@ -222,129 +214,176 @@ class TarjetaCarpeta extends StatelessWidget {
                   const SizedBox(width: 2),
                 ],
 
-                // Menú contextual refinado (⋮)
-                PopupMenuButton<String>(
-                  icon: const Icon(
-                    Icons.more_vert_rounded,
-                    color: ColoresApp.textoSecundario,
-                    size: 20,
-                  ),
-                  color: ColoresApp.fondoTarjetaElevada,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(
-                      color: ColoresApp.bordeElevado,
-                      width: 1,
-                    ),
-                  ),
-                  onSelected: (opcion) {
-                    if (opcion == 'abrir') {
-                      alPresionar();
-                    } else if (opcion == 'renombrar') {
-                      alRenombrar?.call();
-                    } else if (opcion == 'pegar_aqui') {
-                      alPegarAqui?.call();
-                    } else if (opcion == 'copiar_ruta') {
-                      Clipboard.setData(ClipboardData(text: carpeta.ruta));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Ruta copiada al portapapeles'),
-                          duration: Duration(seconds: 1),
-                        ),
-                      );
-                    }
-                  },
-                  itemBuilder: (ctx) {
-                    final portapapeles =
-                        ServicioGestorArchivos.portapapelesNotifier.value;
-                    final puedePegar =
-                        alPegarAqui != null &&
-                        portapapeles != null &&
-                        !portapapeles.estaVacio;
-                    return [
-                      PopupMenuItem(
-                        value: 'abrir',
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.folder_open_rounded,
-                              color: ColoresApp.acentoSecundario,
-                              size: 18,
-                            ),
-                            const SizedBox(width: 10),
-                            const Flexible(
-                              child: Text(
-                                'Abrir carpeta',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (alRenombrar != null)
-                        PopupMenuItem(
-                          value: 'renombrar',
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.drive_file_rename_outline_rounded,
-                                color: ColoresApp.acentoPrimario,
-                                size: 18,
-                              ),
-                              const SizedBox(width: 10),
-                              const Flexible(
-                                child: Text(
-                                  'Renombrar carpeta',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      if (puedePegar)
-                        PopupMenuItem(
-                          value: 'pegar_aqui',
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.content_paste_rounded,
-                                color: ColoresApp.acentoVerde,
-                                size: 18,
-                              ),
-                              const SizedBox(width: 10),
-                              Flexible(
-                                child: Text(
-                                  'Pegar aquí (${portapapeles.cantidad})',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      const PopupMenuItem(
-                        value: 'copiar_ruta',
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.copy_rounded,
-                              color: ColoresApp.textoSecundario,
-                              size: 18,
-                            ),
-                            SizedBox(width: 10),
-                            Flexible(
-                              child: Text(
-                                'Copiar ruta',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ];
-                  },
+                // Menú contextual ligero (crea el menú bajo demanda con showMenu)
+                _BotonMenuContextualCarpeta(
+                  carpeta: carpeta,
+                  alPresionar: alPresionar,
+                  alRenombrar: alRenombrar,
+                  alPegarAqui: alPegarAqui,
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BotonMenuContextualCarpeta extends StatelessWidget {
+  final ModeloCarpetaVideo carpeta;
+  final VoidCallback alPresionar;
+  final VoidCallback? alRenombrar;
+  final VoidCallback? alPegarAqui;
+
+  const _BotonMenuContextualCarpeta({
+    required this.carpeta,
+    required this.alPresionar,
+    this.alRenombrar,
+    this.alPegarAqui,
+  });
+
+  Future<void> _abrirMenu(BuildContext context) async {
+    final renderBox = context.findRenderObject() as RenderBox?;
+    final overlay =
+        Navigator.of(context).overlay?.context.findRenderObject() as RenderBox?;
+    if (renderBox == null || overlay == null) return;
+
+    final rect = RelativeRect.fromRect(
+      Rect.fromPoints(
+        renderBox.localToGlobal(Offset.zero, ancestor: overlay),
+        renderBox.localToGlobal(
+          renderBox.size.bottomRight(Offset.zero),
+          ancestor: overlay,
+        ),
+      ),
+      Offset.zero & overlay.size,
+    );
+
+    final portapapeles = ServicioGestorArchivos.portapapelesNotifier.value;
+    final puedePegar =
+        alPegarAqui != null &&
+        portapapeles != null &&
+        !portapapeles.estaVacio;
+
+    final opcion = await showMenu<String>(
+      context: context,
+      position: rect,
+      color: ColoresApp.fondoTarjetaElevada,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: ColoresApp.bordeElevado, width: 1),
+      ),
+      items: [
+        PopupMenuItem(
+          value: 'abrir',
+          child: Row(
+            children: [
+              Icon(
+                Icons.folder_open_rounded,
+                color: ColoresApp.acentoSecundario,
+                size: 18,
+              ),
+              const SizedBox(width: 10),
+              const Flexible(
+                child: Text('Abrir carpeta', overflow: TextOverflow.ellipsis),
+              ),
+            ],
+          ),
+        ),
+        if (alRenombrar != null)
+          PopupMenuItem(
+            value: 'renombrar',
+            child: Row(
+              children: [
+                Icon(
+                  Icons.drive_file_rename_outline_rounded,
+                  color: ColoresApp.acentoPrimario,
+                  size: 18,
+                ),
+                const SizedBox(width: 10),
+                const Flexible(
+                  child: Text(
+                    'Renombrar carpeta',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (puedePegar)
+          PopupMenuItem(
+            value: 'pegar_aqui',
+            child: Row(
+              children: [
+                Icon(
+                  Icons.content_paste_rounded,
+                  color: ColoresApp.acentoVerde,
+                  size: 18,
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    'Pegar aquí (${portapapeles.cantidad})',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        const PopupMenuItem(
+          value: 'copiar_ruta',
+          child: Row(
+            children: [
+              Icon(
+                Icons.copy_rounded,
+                color: ColoresApp.textoSecundario,
+                size: 18,
+              ),
+              SizedBox(width: 10),
+              Flexible(
+                child: Text('Copiar ruta', overflow: TextOverflow.ellipsis),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    if (opcion == null || !context.mounted) return;
+    if (opcion == 'abrir') {
+      alPresionar();
+    } else if (opcion == 'renombrar') {
+      alRenombrar?.call();
+    } else if (opcion == 'pegar_aqui') {
+      alPegarAqui?.call();
+    } else if (opcion == 'copiar_ruta') {
+      final messenger = ScaffoldMessenger.of(context);
+      await Clipboard.setData(ClipboardData(text: carpeta.ruta));
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Ruta copiada al portapapeles'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Opciones de carpeta',
+      child: InkResponse(
+        radius: 20,
+        onTap: () => unawaited(_abrirMenu(context)),
+        child: const SizedBox(
+          width: 40,
+          height: 44,
+          child: Icon(
+            Icons.more_vert_rounded,
+            color: ColoresApp.textoSecundario,
+            size: 20,
           ),
         ),
       ),

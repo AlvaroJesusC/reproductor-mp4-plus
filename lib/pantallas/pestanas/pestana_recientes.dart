@@ -36,6 +36,7 @@ class PestanaRecientesState extends State<PestanaRecientes>
 
   List<ModeloVideo> _favoritos = const [];
   List<ModeloVideo> _anadidosRecientemente = const [];
+  String? _ultimaRutaHero;
 
   @override
   bool get wantKeepAlive => true;
@@ -43,19 +44,21 @@ class PestanaRecientesState extends State<PestanaRecientes>
   @override
   void initState() {
     super.initState();
-    _recalcularSecciones();
+    _recalcularSecciones(forzarRecientes: true);
     ServicioPreferencias.versionProgreso.addListener(_alCambiarProgresoGlobal);
   }
 
   @override
   void didUpdateWidget(covariant PestanaRecientes oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Evitar re-ordenar toda la biblioteca en cada cambio de pestaña
-    if (!identical(oldWidget.todosLosVideos, widget.todosLosVideos) ||
-        oldWidget.todosLosVideos.length != widget.todosLosVideos.length ||
+    final cambioBiblioteca =
+        !identical(oldWidget.todosLosVideos, widget.todosLosVideos) ||
+        oldWidget.todosLosVideos.length != widget.todosLosVideos.length;
+    final cambioRecientes =
         !identical(oldWidget.videosRecientes, widget.videosRecientes) ||
-        oldWidget.videosRecientes.length != widget.videosRecientes.length) {
-      _recalcularSecciones();
+        oldWidget.videosRecientes.length != widget.videosRecientes.length;
+    if (cambioBiblioteca || cambioRecientes) {
+      _recalcularSecciones(forzarRecientes: cambioBiblioteca);
     }
   }
 
@@ -70,27 +73,51 @@ class PestanaRecientesState extends State<PestanaRecientes>
 
   void _alCambiarProgresoGlobal() {
     if (!mounted) return;
-    setState(_recalcularSecciones);
+    setState(() {
+      _recalcularSecciones(forzarRecientes: false);
+    });
   }
 
-  void _recalcularSecciones() {
+  void _recalcularSecciones({required bool forzarRecientes}) {
     final todos = widget.todosLosVideos;
     if (todos.isEmpty) {
       _favoritos = const [];
       _anadidosRecientemente = const [];
+      _ultimaRutaHero = null;
       return;
     }
 
-    _favoritos = todos.where((v) => v.esFavorito).take(12).toList();
+    _favoritos = todos.where((v) => v.esFavorito).take(12).toList(growable: false);
 
     final rutaHero = widget.videosRecientes.isNotEmpty
         ? widget.videosRecientes.first.ruta
         : null;
-    final ordenadosPorFecha =
-        todos.where((v) => v.ruta != rutaHero).toList()..sort(
-          (a, b) => b.fechaModificacion.compareTo(a.fechaModificacion),
-        );
-    _anadidosRecientemente = ordenadosPorFecha.take(10).toList();
+    if (!forzarRecientes &&
+        rutaHero == _ultimaRutaHero &&
+        _anadidosRecientemente.isNotEmpty) {
+      return;
+    }
+    _ultimaRutaHero = rutaHero;
+
+    // Selección parcial O(N) de los 10 más recientes sin ordenar toda la biblioteca.
+    const maxRecientes = 10;
+    final top = <ModeloVideo>[];
+    for (final video in todos) {
+      if (video.ruta == rutaHero) continue;
+      final fecha = video.fechaModificacion;
+      if (top.length < maxRecientes ||
+          fecha.isAfter(top.last.fechaModificacion)) {
+        var idx = top.length;
+        while (idx > 0 && fecha.isAfter(top[idx - 1].fechaModificacion)) {
+          idx--;
+        }
+        top.insert(idx, video);
+        if (top.length > maxRecientes) {
+          top.removeLast();
+        }
+      }
+    }
+    _anadidosRecientemente = top;
   }
 
   /// Desplaza suavemente la vista al inicio al tocar la pestaña activa.
@@ -260,16 +287,14 @@ class PestanaRecientesState extends State<PestanaRecientes>
                 (context, idx) {
                   final index = idx + 1;
                   final video = otrosEnProgreso[idx];
-                  return RepaintBoundary(
+                  return TarjetaVideo(
                     key: ValueKey('prog_${video.ruta}'),
-                    child: TarjetaVideo(
-                      video: video,
-                      alPresionar: () =>
-                          _abrirVideo(video, videosRecientes, index),
-                      alReiniciarProgreso: alActualizar,
-                      alAlternarFavorito: alActualizar,
-                      alActualizar: alActualizar,
-                    ),
+                    video: video,
+                    alPresionar: () =>
+                        _abrirVideo(video, videosRecientes, index),
+                    alReiniciarProgreso: alActualizar,
+                    alAlternarFavorito: alActualizar,
+                    alActualizar: alActualizar,
                   );
                 },
                 childCount: otrosEnProgreso.length,
@@ -301,13 +326,10 @@ class PestanaRecientesState extends State<PestanaRecientes>
                   separatorBuilder: (_, _) => const SizedBox(width: 10),
                   itemBuilder: (context, index) {
                     final video = _favoritos[index];
-                    return RepaintBoundary(
+                    return _TarjetaCarrilHorizontal(
                       key: ValueKey('fav_${video.ruta}'),
-                      child: _TarjetaCarrilHorizontal(
-                        video: video,
-                        alPresionar: () =>
-                            _abrirVideo(video, _favoritos, index),
-                      ),
+                      video: video,
+                      alPresionar: () => _abrirVideo(video, _favoritos, index),
                     );
                   },
                 ),
@@ -339,15 +361,13 @@ class PestanaRecientesState extends State<PestanaRecientes>
                   separatorBuilder: (_, _) => const SizedBox(width: 10),
                   itemBuilder: (context, index) {
                     final video = _anadidosRecientemente[index];
-                    return RepaintBoundary(
+                    return _TarjetaCarrilHorizontal(
                       key: ValueKey('new_${video.ruta}'),
-                      child: _TarjetaCarrilHorizontal(
-                        video: video,
-                        alPresionar: () => _abrirVideo(
-                          video,
-                          _anadidosRecientemente,
-                          index,
-                        ),
+                      video: video,
+                      alPresionar: () => _abrirVideo(
+                        video,
+                        _anadidosRecientemente,
+                        index,
                       ),
                     );
                   },
@@ -379,13 +399,13 @@ class PestanaRecientesState extends State<PestanaRecientes>
           border: Border.all(color: ColoresApp.bordeElevado, width: 1),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.48),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
+              color: Colors.black.withValues(alpha: 0.36),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
-        clipBehavior: Clip.antiAlias,
+        clipBehavior: Clip.hardEdge,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -460,9 +480,9 @@ class PestanaRecientesState extends State<PestanaRecientes>
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: ColoresApp.acentoPrimario.withValues(alpha: 0.42),
-                      blurRadius: 18,
-                      spreadRadius: 1,
+                      color: ColoresApp.acentoPrimario.withValues(alpha: 0.34),
+                      blurRadius: 10,
+                      spreadRadius: 0.5,
                     ),
                   ],
                 ),
@@ -822,6 +842,7 @@ class _TarjetaCarrilHorizontal extends StatelessWidget {
   final VoidCallback alPresionar;
 
   const _TarjetaCarrilHorizontal({
+    super.key,
     required this.video,
     required this.alPresionar,
   });

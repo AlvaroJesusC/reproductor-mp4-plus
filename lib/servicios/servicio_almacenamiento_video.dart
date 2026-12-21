@@ -109,12 +109,56 @@ class ServicioAlmacenamientoVideo {
     return null;
   }
 
-  /// Explora un directorio específico de forma jerárquica, rápida y ligera (solo nivel inmediato).
+  /// Explora un directorio específico de forma jerárquica en un [Isolate]
+  /// secundario (cero I/O de disco ni ordenación pesada en el hilo de UI).
   static Future<ResultadoExploracionDirectorio> explorarDirectorioJerarquico(
     String rutaDirectorio, {
     bool mostrarOcultos = false,
     CriterioOrdenVideos? criterioOrden,
   }) async {
+    final criterio =
+        criterioOrden ?? await ServicioPreferencias.obtenerCriterioOrdenVideos();
+    final cacheConteoCopia = Map<String, ({int carpetas, int videos})>.from(
+      _cacheConteoDirectorios,
+    );
+
+    final respuesta = await Isolate.run(
+      () => _explorarDirectorioEnIsolate(
+        rutaDirectorio: rutaDirectorio,
+        mostrarOcultos: mostrarOcultos,
+        criterio: criterio,
+        cacheConteoExistente: cacheConteoCopia,
+      ),
+    );
+
+    if (respuesta.nuevosConteos.isNotEmpty) {
+      _cacheConteoDirectorios.addAll(respuesta.nuevosConteos);
+    }
+
+    final videosDirectos = respuesta.resultado.videosDirectos;
+    if (videosDirectos.isNotEmpty) {
+      await ServicioPreferencias.enriquecerVideosConProgreso(videosDirectos);
+      final favoritos = await ServicioPreferencias.obtenerFavoritos();
+      for (final v in videosDirectos) {
+        v.esFavorito = favoritos.contains(v.ruta);
+      }
+    }
+
+    return respuesta.resultado;
+  }
+
+  /// Ejecuta el recorrido de disco, conteo de subcarpetas y ordenación natural
+  /// fuera del hilo principal para mantener 144Hz limpios al abrir Carpetas.
+  static ({
+    ResultadoExploracionDirectorio resultado,
+    Map<String, ({int carpetas, int videos})> nuevosConteos,
+  })
+  _explorarDirectorioEnIsolate({
+    required String rutaDirectorio,
+    required bool mostrarOcultos,
+    required CriterioOrdenVideos criterio,
+    required Map<String, ({int carpetas, int videos})> cacheConteoExistente,
+  }) {
     final dir = Directory(rutaDirectorio);
     final nombreDir = rutaDirectorio.split(Platform.pathSeparator).last;
     final partes = rutaDirectorio.split(Platform.pathSeparator);
@@ -128,53 +172,51 @@ class ServicioAlmacenamientoVideo {
       }
     }
 
-    if (!await dir.exists()) {
-      return ResultadoExploracionDirectorio(
-        rutaActual: rutaDirectorio,
-        nombreActual: nombreDir.isEmpty ? 'Carpeta' : nombreDir,
-        rutaPadre: rutaPadre,
-        subcarpetas: [],
-        videosDirectos: [],
+    final nuevosConteos = <String, ({int carpetas, int videos})>{};
+
+    if (!dir.existsSync()) {
+      return (
+        resultado: ResultadoExploracionDirectorio(
+          rutaActual: rutaDirectorio,
+          nombreActual: nombreDir.isEmpty ? 'Carpeta' : nombreDir,
+          rutaPadre: rutaPadre,
+          subcarpetas: const [],
+          videosDirectos: const [],
+        ),
+        nuevosConteos: nuevosConteos,
       );
     }
 
-    final List<ModeloCarpetaVideo> subcarpetas = [];
-    final List<File> archivosVideoDirectos = [];
+    final subcarpetas = <ModeloCarpetaVideo>[];
+    final videosDirectos = <ModeloVideo>[];
 
     try {
-      final List<FileSystemEntity> entidades = await dir
-          .list(followLinks: false)
-          .toList();
-
+      final entidades = dir.listSync(followLinks: false);
       for (final entidad in entidades) {
         final nombreEntidad = entidad.path.split(Platform.pathSeparator).last;
-
-        // Si no se permiten ocultos, saltar los que inician con '.' (excepto si el usuario lo activa)
         if (!mostrarOcultos && nombreEntidad.startsWith('.')) {
           continue;
         }
-
-        if (nombreEntidad.toLowerCase() == 'android/data' ||
-            nombreEntidad.toLowerCase() == 'android/obb') {
+        final rutaLower = entidad.path.toLowerCase();
+        if (rutaLower.endsWith('/android/data') ||
+            rutaLower.endsWith('/android/obb')) {
           continue;
         }
 
         if (entidad is Directory) {
-          ({int carpetas, int videos}) conteo;
-          if (_cacheConteoDirectorios.containsKey(entidad.path)) {
-            conteo = _cacheConteoDirectorios[entidad.path]!;
-          } else {
-            conteo = await _obtenerConteoRapidoDirectorio(entidad);
-            _cacheConteoDirectorios[entidad.path] = conteo;
+          final conteo =
+              cacheConteoExistente[entidad.path] ??
+              _obtenerConteoRapidoDirectorioSync(entidad);
+          if (!cacheConteoExistente.containsKey(entidad.path)) {
+            nuevosConteos[entidad.path] = conteo;
           }
 
-          // Mostrar la carpeta si tiene subcarpetas o videos
           if (conteo.carpetas > 0 || conteo.videos > 0 || mostrarOcultos) {
             subcarpetas.add(
               ModeloCarpetaVideo(
                 ruta: entidad.path,
                 nombre: nombreEntidad,
-                videos: [],
+                videos: const [],
                 cantidadSubcarpetas: conteo.carpetas,
                 cantidadVideosTotal: conteo.videos,
               ),
@@ -185,58 +227,45 @@ class ServicioAlmacenamientoVideo {
           if (puntoIndex != -1) {
             final ext = nombreEntidad.substring(puntoIndex + 1).toLowerCase();
             if (extensionesSoportadas.contains(ext)) {
-              archivosVideoDirectos.add(entidad);
+              videosDirectos.add(ModeloVideo.desdeArchivo(entidad));
             }
           }
         }
       }
     } catch (_) {}
 
-    final videosDirectos = await _crearModelosEnLotes(archivosVideoDirectos);
-    final criterio =
-        criterioOrden ?? await ServicioPreferencias.obtenerCriterioOrdenVideos();
-
-    // Ordenar subcarpetas de forma natural (Temporada 1, Temporada 2, Temporada 10...)
     OrdenadorVideos.ordenarCarpetas(
       subcarpetas,
       descendente: criterio == CriterioOrdenVideos.nombreDesc,
     );
-
-    // Ordenar videos según el criterio predeterminado (por defecto natural A-Z: E1, E2, E10...)
     OrdenadorVideos.ordenarVideos(videosDirectos, criterio);
 
-    // Cargar progreso de reproducción y favoritos de los videos directos
-    await ServicioPreferencias.enriquecerVideosConProgreso(videosDirectos);
-    final favoritos = await ServicioPreferencias.obtenerFavoritos();
-    for (final v in videosDirectos) {
-      v.esFavorito = favoritos.contains(v.ruta);
-    }
-
-    return ResultadoExploracionDirectorio(
-      rutaActual: rutaDirectorio,
-      nombreActual: nombreDir.isEmpty ? 'Carpeta Principal' : nombreDir,
-      rutaPadre: rutaPadre,
-      subcarpetas: subcarpetas,
-      videosDirectos: videosDirectos,
+    return (
+      resultado: ResultadoExploracionDirectorio(
+        rutaActual: rutaDirectorio,
+        nombreActual: nombreDir.isEmpty ? 'Carpeta Principal' : nombreDir,
+        rutaPadre: rutaPadre,
+        subcarpetas: subcarpetas,
+        videosDirectos: videosDirectos,
+      ),
+      nuevosConteos: nuevosConteos,
     );
   }
 
-  /// Conteo inmediato y ultra-rápido de elementos dentro de una subcarpeta (sin recorrer todo el árbol innecesariamente).
-  static Future<({int carpetas, int videos})> _obtenerConteoRapidoDirectorio(
+  /// Conteo síncrono rápido destinado exclusivamente al Isolate de exploración.
+  static ({int carpetas, int videos}) _obtenerConteoRapidoDirectorioSync(
     Directory dir,
-  ) async {
-    int conteoCarpetas = 0;
-    int conteoVideos = 0;
+  ) {
+    var conteoCarpetas = 0;
+    var conteoVideos = 0;
 
     try {
-      final Stream<FileSystemEntity> stream = dir.list(followLinks: false);
-      await for (final ent in stream) {
+      for (final ent in dir.listSync(followLinks: false)) {
         final nombre = ent.path.split(Platform.pathSeparator).last;
         if (nombre.startsWith('.')) continue;
 
         if (ent is Directory) {
           conteoCarpetas++;
-          // Si tiene subcarpetas, también revisamos si tiene videos directos en el primer nivel
         } else if (ent is File) {
           final punto = nombre.lastIndexOf('.');
           if (punto != -1) {
@@ -474,22 +503,6 @@ class ServicioAlmacenamientoVideo {
         }
       }
     } catch (_) {}
-  }
-
-  /// Obtiene metadatos con concurrencia limitada para no saturar el almacenamiento.
-  static Future<List<ModeloVideo>> _crearModelosEnLotes(
-    List<File> archivos, {
-    int tamanoLote = 20,
-  }) async {
-    final modelos = <ModeloVideo>[];
-    for (var inicio = 0; inicio < archivos.length; inicio += tamanoLote) {
-      final fin = (inicio + tamanoLote).clamp(0, archivos.length);
-      final lote = archivos.sublist(inicio, fin);
-      modelos.addAll(
-        await Future.wait(lote.map(ModeloVideo.desdeArchivoAsync)),
-      );
-    }
-    return modelos;
   }
 
   /// Agrupa videos por carpeta eficientemente y ordena los videos de cada carpeta

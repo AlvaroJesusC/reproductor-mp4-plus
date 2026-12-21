@@ -233,8 +233,13 @@ void main() {
         await tester.pumpAndSettle();
 
         // Cambiar tamaño del mini-reproductor a XL desde Ajustes
+        final listaScrollable = find.byType(Scrollable).first;
         final opcionXl = find.text('XL');
-        await tester.ensureVisible(opcionXl);
+        await tester.scrollUntilVisible(
+          opcionXl,
+          240,
+          scrollable: listaScrollable,
+        );
         await tester.pumpAndSettle();
         await tester.tap(opcionXl);
         await tester.pumpAndSettle();
@@ -246,7 +251,11 @@ void main() {
 
         // Abrir modal de Fondo difuminado
         final filaFondo = find.text('Fondo difuminado (Modo Ambiente)');
-        await tester.ensureVisible(filaFondo);
+        await tester.scrollUntilVisible(
+          filaFondo,
+          -200,
+          scrollable: listaScrollable,
+        );
         await tester.pumpAndSettle();
         await tester.tap(filaFondo);
         await tester.pumpAndSettle();

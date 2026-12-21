@@ -179,7 +179,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.text('Aviso "A continuación"'));
+        await tester.scrollUntilVisible(
+          find.text('Aviso "A continuación"'),
+          240,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.pumpAndSettle();
         expect(find.text('4 min · 8f'), findsOneWidget);
 

@@ -80,14 +80,19 @@ class PestanaAjustesState extends State<PestanaAjustes>
     super.dispose();
   }
 
+  static const int _totalElementos = 24;
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
     // Suscribirse al tema activo para repintar en vivo al cambiar el color de acento
     Theme.of(context);
 
-    return ListView(
+    // ListView.builder perezoso: monta únicamente las filas visibles en pantalla
+    // al deslizar hacia Ajustes (cero picos de frame por construir 20 filas a la vez).
+    return ListView.builder(
       controller: _controladorScroll,
+      cacheExtent: 320,
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
       ),
@@ -97,403 +102,492 @@ class PestanaAjustesState extends State<PestanaAjustes>
         16,
         96 + MediaQuery.paddingOf(context).bottom,
       ),
-      children: [
-        const _EncabezadoSeccionAjustes(titulo: 'Apariencia'),
-        const SizedBox(height: 8),
-        _TarjetaGrupoAjustes(
-          children: [
-            ValueListenableBuilder<PaletaAcentoApp>(
-              valueListenable: ServicioPreferencias.paletaAcentoNotifier,
-              builder: (context, paleta, _) {
-                return _FilaColorAcentoAjuste(
-                  paleta: paleta,
-                  alPresionar: () {
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(DialogoColorAcento.mostrar(context));
-                  },
-                );
-              },
-            ),
-            const _DivisorAjustes(),
-            ValueListenableBuilder<ConfigGlassmorphism>(
-              valueListenable:
-                  ServicioPreferencias.configGlassmorphismNotifier,
-              builder: (context, configGlass, _) {
-                final modoRendimiento = configGlass.desenfoqueRealGpu
-                    ? 'Blur GPU'
-                    : '144 Hz';
-                final subtitulo = !configGlass.activo
-                    ? 'Desactivado · Sin efecto de cristal'
-                    : configGlass.aplicarEnBotonesReproductor
-                    ? 'Activo ($modoRendimiento) · ${configGlass.etiquetaNivel} (${configGlass.porcentaje}%) · Barra y botones'
-                    : 'Activo ($modoRendimiento) · ${configGlass.etiquetaNivel} (${configGlass.porcentaje}%) · Solo barra y mini-reproductor';
-                return _FilaAccionAjuste(
-                  icono: Icons.blur_circular_rounded,
-                  titulo: 'Glassmorphism UI',
-                  subtitulo: subtitulo,
-                  etiquetaValor: configGlass.resumenCorto,
-                  alPresionar: () {
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(ModalGlassmorphism.mostrar(context));
-                  },
-                );
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        const _EncabezadoSeccionAjustes(titulo: 'Reproductor · Audio y Subtítulos'),
-        const SizedBox(height: 8),
-        _TarjetaGrupoAjustes(
-          children: [
-            ValueListenableBuilder<bool>(
-              valueListenable: ServicioPreferencias.estilizadoSubtitulosNotifier,
-              builder: (context, activo, _) {
-                return _FilaInterruptorAjuste(
-                  icono: Icons.text_fields_rounded,
-                  titulo: 'Estilizado de subtítulos en vivo',
-                  subtitulo:
-                      'Permite ajustar tamaño, altura, color, fondo y contorno desde el panel de subtítulos',
-                  valor: activo,
-                  alCambiar: (nuevoValor) {
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(
-                      ServicioPreferencias.guardarEstilizadoSubtitulos(
-                        nuevoValor,
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-            const _DivisorAjustes(),
-            ValueListenableBuilder<bool>(
-              valueListenable: ServicioPreferencias.modoNocheAudioNotifier,
-              builder: (context, activo, _) {
-                return _FilaInterruptorAjuste(
-                  icono: Icons.nightlight_round,
-                  titulo: 'Modo Noche de audio',
-                  subtitulo:
-                      'Suaviza graves/explosiones y realza diálogos bajos para ver de noche sin distorsión',
-                  valor: activo,
-                  alCambiar: (nuevoValor) {
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(
-                      ServicioPreferencias.guardarModoNocheAudio(nuevoValor),
-                    );
-                  },
-                );
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        const _EncabezadoSeccionAjustes(titulo: 'Reproductor · Interfaz y Controles'),
-        const SizedBox(height: 8),
-        _TarjetaGrupoAjustes(
-          children: [
-            ValueListenableBuilder<EstiloControlesReproductor>(
-              valueListenable:
-                  ServicioPreferencias.estiloControlesReproductorNotifier,
-              builder: (context, estiloActual, _) {
-                return _SelectorEstiloControlesAjuste(
-                  estiloActual: estiloActual,
-                  alSeleccionar: (nuevoEstilo) {
-                    if (nuevoEstilo == estiloActual) return;
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(
-                      ServicioPreferencias.guardarEstiloControlesReproductor(
-                        nuevoEstilo,
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-            const _DivisorAjustes(),
-            ValueListenableBuilder<ConfigFondoDifuminado>(
-              valueListenable:
-                  ServicioPreferencias.configFondoDifuminadoNotifier,
-              builder: (context, configFondo, _) {
-                return _FilaAccionAjuste(
-                  icono: Icons.blur_on_rounded,
-                  titulo: 'Fondo difuminado (Modo Ambiente)',
-                  subtitulo: configFondo.activo
-                      ? 'Activo · ${configFondo.etiquetaNivel} (${configFondo.porcentaje}%) en horizontal y vertical'
-                      : 'Desactivado · Toca para activar y ajustar la intensidad del desenfoque',
-                  etiquetaValor: configFondo.resumenCorto,
-                  alPresionar: () {
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(ModalFondoDifuminado.mostrar(context));
-                  },
-                );
-              },
-            ),
-            const _DivisorAjustes(),
-            ValueListenableBuilder<TamanoMiniReproductor>(
-              valueListenable:
-                  ServicioPreferencias.tamanoMiniReproductorNotifier,
-              builder: (context, tamanoActual, _) {
-                return _SelectorTamanoMiniReproductorAjuste(
-                  tamanoActual: tamanoActual,
-                  alSeleccionar: (nuevoTamano) {
-                    if (nuevoTamano == tamanoActual) return;
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(
-                      ServicioPreferencias.guardarTamanoMiniReproductor(
-                        nuevoTamano,
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-            const _DivisorAjustes(),
-            ValueListenableBuilder<bool>(
-              valueListenable:
-                  ServicioPreferencias.controlesEnLineaPanelNotifier,
-              builder: (context, activo, _) {
-                return _FilaInterruptorAjuste(
-                  icono: Icons.tune_rounded,
-                  titulo: 'Controles rápidos en línea',
-                  subtitulo:
-                      'Muestra chips de velocidad, boost y Modo Noche directamente dentro del panel lateral',
-                  valor: activo,
-                  alCambiar: (nuevoValor) {
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(
-                      ServicioPreferencias.guardarControlesEnLineaPanel(
-                        nuevoValor,
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-            const _DivisorAjustes(),
-            ValueListenableBuilder<bool>(
-              valueListenable: ServicioPreferencias.badgesEstadoHudNotifier,
-              builder: (context, activo, _) {
-                return _FilaInterruptorAjuste(
-                  icono: Icons.label_important_outline_rounded,
-                  titulo: 'Insignias de estado en el HUD',
-                  subtitulo:
-                      'Muestra etiquetas rápidas cuando velocidad, boost, Modo Noche, bucle A-B o zoom están activos',
-                  valor: activo,
-                  alCambiar: (nuevoValor) {
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(
-                      ServicioPreferencias.guardarBadgesEstadoHud(nuevoValor),
-                    );
-                  },
-                );
-              },
-            ),
-            const _DivisorAjustes(),
-            ValueListenableBuilder<bool>(
-              valueListenable: ServicioPreferencias.horaYBateriaHudNotifier,
-              builder: (context, activo, _) {
-                return _FilaInterruptorAjuste(
-                  icono: Icons.battery_std_rounded,
-                  titulo: 'Hora y batería en pantalla completa',
-                  subtitulo:
-                      'Muestra discretamente la hora actual y el nivel de batería en la barra superior horizontal',
-                  valor: activo,
-                  alCambiar: (nuevoValor) {
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(
-                      ServicioPreferencias.guardarHoraYBateriaHud(nuevoValor),
-                    );
-                  },
-                );
-              },
-            ),
-            const _DivisorAjustes(),
-            ValueListenableBuilder<bool>(
-              valueListenable:
-                  ServicioPreferencias.busquedaFinaScrubberNotifier,
-              builder: (context, activo, _) {
-                return _FilaInterruptorAjuste(
-                  icono: Icons.linear_scale_rounded,
-                  titulo: 'Búsqueda fina en línea de tiempo',
-                  subtitulo:
-                      'Desliza hacia arriba al arrastrar la barra de progreso para buscar con precisión en videos largos',
-                  valor: activo,
-                  alCambiar: (nuevoValor) {
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(
-                      ServicioPreferencias.guardarBusquedaFinaScrubber(
-                        nuevoValor,
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-            const _DivisorAjustes(),
-            ValueListenableBuilder<bool>(
-              valueListenable:
-                  ServicioPreferencias.mostrarCapituloEnBarraNotifier,
-              builder: (context, activo, _) {
-                return _FilaInterruptorAjuste(
-                  icono: Icons.bookmarks_rounded,
-                  titulo: 'Capítulo actual sobre la barra',
-                  subtitulo:
-                      'Muestra el nombre del capítulo en curso sobre el scrubber para abrir la lista con un toque',
-                  valor: activo,
-                  alCambiar: (nuevoValor) {
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(
-                      ServicioPreferencias.guardarMostrarCapituloEnBarra(
-                        nuevoValor,
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-            const _DivisorAjustes(),
-            ValueListenableBuilder<bool>(
-              valueListenable:
-                  ServicioPreferencias.mostrarTiempoRestanteNotifier,
-              builder: (context, activo, _) {
-                return _FilaInterruptorAjuste(
-                  icono: Icons.schedule_rounded,
-                  titulo: 'Mostrar tiempo restante',
-                  subtitulo:
-                      'Alterna entre tiempo restante (-04:12) y duración total; también puedes tocar el reloj en el reproductor',
-                  valor: activo,
-                  alCambiar: (nuevoValor) {
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(
-                      ServicioPreferencias.guardarMostrarTiempoRestante(
-                        nuevoValor,
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-            const _DivisorAjustes(),
-            ValueListenableBuilder<bool>(
-              valueListenable: ServicioPreferencias.carruselMasVideosNotifier,
-              builder: (context, activo, _) {
-                return _FilaInterruptorAjuste(
-                  icono: Icons.view_carousel_rounded,
-                  titulo: 'Carrusel "Más videos"',
-                  subtitulo:
-                      'Abre un carrusel compacto al deslizar desde abajo hacia arriba o al tocar el botón de lista de videos en el reproductor',
-                  valor: activo,
-                  alCambiar: (nuevoValor) {
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(
-                      ServicioPreferencias.guardarCarruselMasVideos(nuevoValor),
-                    );
-                  },
-                );
-              },
-            ),
-            const _DivisorAjustes(),
-            ValueListenableBuilder<ConfigAvisoSiguienteVideo>(
-              valueListenable:
-                  ServicioPreferencias.configAvisoSiguienteNotifier,
-              builder: (context, configAviso, _) {
-                return _FilaAccionAjuste(
-                  icono: Icons.next_plan_outlined,
-                  titulo: 'Aviso "A continuación"',
-                  subtitulo: configAviso.activo
-                      ? '${configAviso.posicion.etiqueta} · ${configAviso.etiquetaDuracionTotal} (${configAviso.etiquetaSegundosPorFrame}/frame)'
-                      : 'Desactivado · Toca para configurar la vista previa del siguiente video',
-                  etiquetaValor: configAviso.resumenCorto,
-                  alPresionar: () {
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(ModalAvisoSiguienteVideo.mostrar(context));
-                  },
-                );
-              },
-            ),
-            const _DivisorAjustes(),
-            ValueListenableBuilder<double>(
-              valueListenable: ServicioPreferencias.opacidadPanelesNotifier,
-              builder: (context, opacidad, _) {
-                final porcentaje = (opacidad * 100).round();
-                return _FilaAccionAjuste(
-                  icono: Icons.opacity_rounded,
-                  titulo: 'Opacidad de paneles',
-                  subtitulo:
-                      'Calibra la transparencia de opciones, playlist y carrusel sobre el video',
-                  etiquetaValor: '$porcentaje%',
-                  alPresionar: () {
-                    unawaited(HapticFeedback.selectionClick());
-                    widget.alCalibrarOpacidadPaneles();
-                  },
-                );
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        const _EncabezadoSeccionAjustes(titulo: 'Biblioteca'),
-        const SizedBox(height: 8),
-        _TarjetaGrupoAjustes(
-          children: [
-            ValueListenableBuilder<bool>(
-              valueListenable:
-                  ServicioPreferencias.barraIndiceAlfabeticoNotifier,
-              builder: (context, activo, _) {
-                return _FilaInterruptorAjuste(
-                  icono: Icons.sort_by_alpha_rounded,
-                  titulo: 'Barra de índice alfabético (A–Z)',
-                  subtitulo:
-                      'Añade una barra lateral deslizable en Videos y Carpetas para localizar archivos por letra inicial',
-                  valor: activo,
-                  alCambiar: (nuevoValor) {
-                    unawaited(HapticFeedback.selectionClick());
-                    unawaited(
-                      ServicioPreferencias.guardarBarraIndiceAlfabetico(
-                        nuevoValor,
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-            const _DivisorAjustes(),
-            ValueListenableBuilder<CriterioOrdenVideos>(
-              valueListenable: ServicioPreferencias.criterioOrdenNotifier,
-              builder: (context, criterio, _) {
-                return _FilaAccionAjuste(
-                  icono: Icons.sort_rounded,
-                  titulo: 'Orden predeterminado',
-                  subtitulo: criterio.etiqueta,
-                  alPresionar: () {
-                    unawaited(HapticFeedback.selectionClick());
-                    widget.alElegirOrdenPredeterminado();
-                  },
-                );
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        const _EncabezadoSeccionAjustes(titulo: 'Aplicación'),
-        const SizedBox(height: 8),
-        _TarjetaGrupoAjustes(
-          children: [
-            _FilaAccionAjuste(
-              icono: Icons.system_update_rounded,
-              titulo: 'Buscar actualizaciones',
-              subtitulo: _versionApp != null
-                  ? 'Versión instalada v$_versionApp · GitHub Releases'
-                  : 'Comprobar si hay una nueva versión disponible',
+      itemCount: _totalElementos,
+      itemBuilder: _construirElementoAjuste,
+    );
+  }
+
+  Widget _construirElementoAjuste(BuildContext context, int index) {
+    return switch (index) {
+      // ── APARIENCIA ──
+      0 => const Padding(
+        padding: EdgeInsets.only(bottom: 8),
+        child: _EncabezadoSeccionAjustes(titulo: 'Apariencia'),
+      ),
+      1 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.primero,
+        child: ValueListenableBuilder<PaletaAcentoApp>(
+          valueListenable: ServicioPreferencias.paletaAcentoNotifier,
+          builder: (context, paleta, _) {
+            return _FilaColorAcentoAjuste(
+              paleta: paleta,
               alPresionar: () {
                 unawaited(HapticFeedback.selectionClick());
-                widget.alBuscarActualizaciones();
+                unawaited(DialogoColorAcento.mostrar(context));
               },
-            ),
-          ],
+            );
+          },
         ),
-      ],
+      ),
+      2 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.ultimo,
+        child: ValueListenableBuilder<ConfigGlassmorphism>(
+          valueListenable: ServicioPreferencias.configGlassmorphismNotifier,
+          builder: (context, configGlass, _) {
+            final modoRendimiento = configGlass.desenfoqueRealGpu
+                ? 'Blur GPU'
+                : '144 Hz';
+            final subtitulo = !configGlass.activo
+                ? 'Desactivado · Sin efecto de cristal'
+                : configGlass.aplicarEnBotonesReproductor
+                ? 'Activo ($modoRendimiento) · ${configGlass.etiquetaNivel} (${configGlass.porcentaje}%) · Barra y botones'
+                : 'Activo ($modoRendimiento) · ${configGlass.etiquetaNivel} (${configGlass.porcentaje}%) · Solo barra y mini-reproductor';
+            return _FilaAccionAjuste(
+              icono: Icons.blur_circular_rounded,
+              titulo: 'Glassmorphism UI',
+              subtitulo: subtitulo,
+              etiquetaValor: configGlass.resumenCorto,
+              alPresionar: () {
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(ModalGlassmorphism.mostrar(context));
+              },
+            );
+          },
+        ),
+      ),
+
+      // ── REPRODUCTOR · AUDIO Y SUBTÍTULOS ──
+      3 => const Padding(
+        padding: EdgeInsets.only(top: 20, bottom: 8),
+        child: _EncabezadoSeccionAjustes(
+          titulo: 'Reproductor · Audio y Subtítulos',
+        ),
+      ),
+      4 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.primero,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: ServicioPreferencias.estilizadoSubtitulosNotifier,
+          builder: (context, activo, _) {
+            return _FilaInterruptorAjuste(
+              icono: Icons.text_fields_rounded,
+              titulo: 'Estilizado de subtítulos en vivo',
+              subtitulo:
+                  'Permite ajustar tamaño, altura, color, fondo y contorno desde el panel de subtítulos',
+              valor: activo,
+              alCambiar: (nuevoValor) {
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(
+                  ServicioPreferencias.guardarEstilizadoSubtitulos(nuevoValor),
+                );
+              },
+            );
+          },
+        ),
+      ),
+      5 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.ultimo,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: ServicioPreferencias.modoNocheAudioNotifier,
+          builder: (context, activo, _) {
+            return _FilaInterruptorAjuste(
+              icono: Icons.nightlight_round,
+              titulo: 'Modo Noche de audio',
+              subtitulo:
+                  'Suaviza graves/explosiones y realza diálogos bajos para ver de noche sin distorsión',
+              valor: activo,
+              alCambiar: (nuevoValor) {
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(
+                  ServicioPreferencias.guardarModoNocheAudio(nuevoValor),
+                );
+              },
+            );
+          },
+        ),
+      ),
+
+      // ── REPRODUCTOR · INTERFAZ Y CONTROLES ──
+      6 => const Padding(
+        padding: EdgeInsets.only(top: 20, bottom: 8),
+        child: _EncabezadoSeccionAjustes(
+          titulo: 'Reproductor · Interfaz y Controles',
+        ),
+      ),
+      7 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.primero,
+        child: ValueListenableBuilder<EstiloControlesReproductor>(
+          valueListenable:
+              ServicioPreferencias.estiloControlesReproductorNotifier,
+          builder: (context, estiloActual, _) {
+            return _SelectorEstiloControlesAjuste(
+              estiloActual: estiloActual,
+              alSeleccionar: (nuevoEstilo) {
+                if (nuevoEstilo == estiloActual) return;
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(
+                  ServicioPreferencias.guardarEstiloControlesReproductor(
+                    nuevoEstilo,
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ),
+      8 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.medio,
+        child: ValueListenableBuilder<ConfigFondoDifuminado>(
+          valueListenable: ServicioPreferencias.configFondoDifuminadoNotifier,
+          builder: (context, configFondo, _) {
+            return _FilaAccionAjuste(
+              icono: Icons.blur_on_rounded,
+              titulo: 'Fondo difuminado (Modo Ambiente)',
+              subtitulo: configFondo.activo
+                  ? 'Activo · ${configFondo.etiquetaNivel} (${configFondo.porcentaje}%) en horizontal y vertical'
+                  : 'Desactivado · Toca para activar y ajustar la intensidad del desenfoque',
+              etiquetaValor: configFondo.resumenCorto,
+              alPresionar: () {
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(ModalFondoDifuminado.mostrar(context));
+              },
+            );
+          },
+        ),
+      ),
+      9 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.medio,
+        child: ValueListenableBuilder<TamanoMiniReproductor>(
+          valueListenable: ServicioPreferencias.tamanoMiniReproductorNotifier,
+          builder: (context, tamanoActual, _) {
+            return _SelectorTamanoMiniReproductorAjuste(
+              tamanoActual: tamanoActual,
+              alSeleccionar: (nuevoTamano) {
+                if (nuevoTamano == tamanoActual) return;
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(
+                  ServicioPreferencias.guardarTamanoMiniReproductor(
+                    nuevoTamano,
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ),
+      10 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.medio,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: ServicioPreferencias.controlesEnLineaPanelNotifier,
+          builder: (context, activo, _) {
+            return _FilaInterruptorAjuste(
+              icono: Icons.tune_rounded,
+              titulo: 'Controles rápidos en línea',
+              subtitulo:
+                  'Muestra chips de velocidad, boost y Modo Noche directamente dentro del panel lateral',
+              valor: activo,
+              alCambiar: (nuevoValor) {
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(
+                  ServicioPreferencias.guardarControlesEnLineaPanel(nuevoValor),
+                );
+              },
+            );
+          },
+        ),
+      ),
+      11 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.medio,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: ServicioPreferencias.badgesEstadoHudNotifier,
+          builder: (context, activo, _) {
+            return _FilaInterruptorAjuste(
+              icono: Icons.label_important_outline_rounded,
+              titulo: 'Insignias de estado en el HUD',
+              subtitulo:
+                  'Muestra etiquetas rápidas cuando velocidad, boost, Modo Noche, bucle A-B o zoom están activos',
+              valor: activo,
+              alCambiar: (nuevoValor) {
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(
+                  ServicioPreferencias.guardarBadgesEstadoHud(nuevoValor),
+                );
+              },
+            );
+          },
+        ),
+      ),
+      12 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.medio,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: ServicioPreferencias.horaYBateriaHudNotifier,
+          builder: (context, activo, _) {
+            return _FilaInterruptorAjuste(
+              icono: Icons.battery_std_rounded,
+              titulo: 'Hora y batería en pantalla completa',
+              subtitulo:
+                  'Muestra discretamente la hora actual y el nivel de batería en la barra superior horizontal',
+              valor: activo,
+              alCambiar: (nuevoValor) {
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(
+                  ServicioPreferencias.guardarHoraYBateriaHud(nuevoValor),
+                );
+              },
+            );
+          },
+        ),
+      ),
+      13 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.medio,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: ServicioPreferencias.busquedaFinaScrubberNotifier,
+          builder: (context, activo, _) {
+            return _FilaInterruptorAjuste(
+              icono: Icons.linear_scale_rounded,
+              titulo: 'Búsqueda fina en línea de tiempo',
+              subtitulo:
+                  'Desliza hacia arriba al arrastrar la barra de progreso para buscar con precisión en videos largos',
+              valor: activo,
+              alCambiar: (nuevoValor) {
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(
+                  ServicioPreferencias.guardarBusquedaFinaScrubber(nuevoValor),
+                );
+              },
+            );
+          },
+        ),
+      ),
+      14 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.medio,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: ServicioPreferencias.mostrarCapituloEnBarraNotifier,
+          builder: (context, activo, _) {
+            return _FilaInterruptorAjuste(
+              icono: Icons.bookmarks_rounded,
+              titulo: 'Capítulo actual sobre la barra',
+              subtitulo:
+                  'Muestra el nombre del capítulo en curso sobre el scrubber para abrir la lista con un toque',
+              valor: activo,
+              alCambiar: (nuevoValor) {
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(
+                  ServicioPreferencias.guardarMostrarCapituloEnBarra(
+                    nuevoValor,
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ),
+      15 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.medio,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: ServicioPreferencias.mostrarTiempoRestanteNotifier,
+          builder: (context, activo, _) {
+            return _FilaInterruptorAjuste(
+              icono: Icons.schedule_rounded,
+              titulo: 'Mostrar tiempo restante',
+              subtitulo:
+                  'Alterna entre tiempo restante (-04:12) y duración total; también puedes tocar el reloj en el reproductor',
+              valor: activo,
+              alCambiar: (nuevoValor) {
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(
+                  ServicioPreferencias.guardarMostrarTiempoRestante(nuevoValor),
+                );
+              },
+            );
+          },
+        ),
+      ),
+      16 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.medio,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: ServicioPreferencias.carruselMasVideosNotifier,
+          builder: (context, activo, _) {
+            return _FilaInterruptorAjuste(
+              icono: Icons.view_carousel_rounded,
+              titulo: 'Carrusel "Más videos"',
+              subtitulo:
+                  'Abre un carrusel compacto al deslizar desde abajo hacia arriba o al tocar el botón de lista de videos en el reproductor',
+              valor: activo,
+              alCambiar: (nuevoValor) {
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(
+                  ServicioPreferencias.guardarCarruselMasVideos(nuevoValor),
+                );
+              },
+            );
+          },
+        ),
+      ),
+      17 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.medio,
+        child: ValueListenableBuilder<ConfigAvisoSiguienteVideo>(
+          valueListenable: ServicioPreferencias.configAvisoSiguienteNotifier,
+          builder: (context, configAviso, _) {
+            return _FilaAccionAjuste(
+              icono: Icons.next_plan_outlined,
+              titulo: 'Aviso "A continuación"',
+              subtitulo: configAviso.activo
+                  ? '${configAviso.posicion.etiqueta} · ${configAviso.etiquetaDuracionTotal} (${configAviso.etiquetaSegundosPorFrame}/frame)'
+                  : 'Desactivado · Toca para configurar la vista previa del siguiente video',
+              etiquetaValor: configAviso.resumenCorto,
+              alPresionar: () {
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(ModalAvisoSiguienteVideo.mostrar(context));
+              },
+            );
+          },
+        ),
+      ),
+      18 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.ultimo,
+        child: ValueListenableBuilder<double>(
+          valueListenable: ServicioPreferencias.opacidadPanelesNotifier,
+          builder: (context, opacidad, _) {
+            final porcentaje = (opacidad * 100).round();
+            return _FilaAccionAjuste(
+              icono: Icons.opacity_rounded,
+              titulo: 'Opacidad de paneles',
+              subtitulo:
+                  'Calibra la transparencia de opciones, playlist y carrusel sobre el video',
+              etiquetaValor: '$porcentaje%',
+              alPresionar: () {
+                unawaited(HapticFeedback.selectionClick());
+                widget.alCalibrarOpacidadPaneles();
+              },
+            );
+          },
+        ),
+      ),
+
+      // ── BIBLIOTECA ──
+      19 => const Padding(
+        padding: EdgeInsets.only(top: 20, bottom: 8),
+        child: _EncabezadoSeccionAjustes(titulo: 'Biblioteca'),
+      ),
+      20 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.primero,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: ServicioPreferencias.barraIndiceAlfabeticoNotifier,
+          builder: (context, activo, _) {
+            return _FilaInterruptorAjuste(
+              icono: Icons.sort_by_alpha_rounded,
+              titulo: 'Barra de índice alfabético (A–Z)',
+              subtitulo:
+                  'Añade una barra lateral deslizable en Videos y Carpetas para localizar archivos por letra inicial',
+              valor: activo,
+              alCambiar: (nuevoValor) {
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(
+                  ServicioPreferencias.guardarBarraIndiceAlfabetico(nuevoValor),
+                );
+              },
+            );
+          },
+        ),
+      ),
+      21 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.ultimo,
+        child: ValueListenableBuilder<CriterioOrdenVideos>(
+          valueListenable: ServicioPreferencias.criterioOrdenNotifier,
+          builder: (context, criterio, _) {
+            return _FilaAccionAjuste(
+              icono: Icons.sort_rounded,
+              titulo: 'Orden predeterminado',
+              subtitulo: criterio.etiqueta,
+              alPresionar: () {
+                unawaited(HapticFeedback.selectionClick());
+                widget.alElegirOrdenPredeterminado();
+              },
+            );
+          },
+        ),
+      ),
+
+      // ── APLICACIÓN ──
+      22 => const Padding(
+        padding: EdgeInsets.only(top: 20, bottom: 8),
+        child: _EncabezadoSeccionAjustes(titulo: 'Aplicación'),
+      ),
+      _ => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.unico,
+        child: _FilaAccionAjuste(
+          icono: Icons.system_update_rounded,
+          titulo: 'Buscar actualizaciones',
+          subtitulo: _versionApp != null
+              ? 'Versión instalada v$_versionApp · GitHub Releases'
+              : 'Comprobar si hay una nueva versión disponible',
+          alPresionar: () {
+            unawaited(HapticFeedback.selectionClick());
+            widget.alBuscarActualizaciones();
+          },
+        ),
+      ),
+    };
+  }
+}
+
+enum _PosicionEnGrupo { unico, primero, medio, ultimo }
+
+class _ContenedorFilaGrupoAjuste extends StatelessWidget {
+  final _PosicionEnGrupo posicion;
+  final Widget child;
+
+  const _ContenedorFilaGrupoAjuste({
+    required this.posicion,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final BorderRadius borderRadius = switch (posicion) {
+      _PosicionEnGrupo.unico => const BorderRadius.all(Radius.circular(14)),
+      _PosicionEnGrupo.primero => const BorderRadius.vertical(
+        top: Radius.circular(14),
+      ),
+      _PosicionEnGrupo.medio => BorderRadius.zero,
+      _PosicionEnGrupo.ultimo => const BorderRadius.vertical(
+        bottom: Radius.circular(14),
+      ),
+    };
+
+    const borde = BorderSide(color: ColoresApp.bordeSutil, width: 1);
+    final Border border = switch (posicion) {
+      _PosicionEnGrupo.unico => const Border.fromBorderSide(borde),
+      _PosicionEnGrupo.primero => const Border(
+        top: borde,
+        left: borde,
+        right: borde,
+      ),
+      _PosicionEnGrupo.medio => const Border(left: borde, right: borde),
+      _PosicionEnGrupo.ultimo => const Border(
+        bottom: borde,
+        left: borde,
+        right: borde,
+      ),
+    };
+
+    final mostrarDivisorInferior =
+        posicion == _PosicionEnGrupo.primero ||
+        posicion == _PosicionEnGrupo.medio;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: ColoresApp.fondoTarjeta,
+        borderRadius: borderRadius,
+        border: border,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          child,
+          if (mostrarDivisorInferior) const _DivisorAjustes(),
+        ],
+      ),
     );
   }
 }
@@ -514,32 +608,6 @@ class _EncabezadoSeccionAjustes extends StatelessWidget {
           fontSize: 11.5,
           fontWeight: FontWeight.w700,
           letterSpacing: 1.1,
-        ),
-      ),
-    );
-  }
-}
-
-class _TarjetaGrupoAjustes extends StatelessWidget {
-  final List<Widget> children;
-
-  const _TarjetaGrupoAjustes({required this.children});
-
-  @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: ColoresApp.fondoTarjeta,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: ColoresApp.bordeSutil, width: 1),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: children,
-          ),
         ),
       ),
     );

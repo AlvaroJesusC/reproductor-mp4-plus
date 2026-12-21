@@ -61,6 +61,7 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
   bool _modoCuadricula = false;
   final Set<String> _rutasSeleccionadas = {};
   late List<ModeloVideo> _videosVisibles;
+  List<String> _nombresIndice = const [];
   Map<FiltroCategoria, int> _conteosCategorias = const {};
 
   bool get _enModoSeleccion => _rutasSeleccionadas.isNotEmpty;
@@ -154,6 +155,7 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
     _focoBusqueda.addListener(_alCambiarFocoBusqueda);
     _conteosCategorias = _calcularConteosCategorias();
     _videosVisibles = _calcularVideosVisibles();
+    _nombresIndice = _extraerNombresIndice(_videosVisibles);
     ServicioPreferencias.criterioOrdenNotifier.addListener(
       _alCambiarCriterioGlobal,
     );
@@ -201,6 +203,7 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
         oldWidget.videos.length != widget.videos.length) {
       _conteosCategorias = _calcularConteosCategorias();
       _videosVisibles = _calcularVideosVisibles();
+      _nombresIndice = _extraerNombresIndice(_videosVisibles);
     }
   }
 
@@ -273,10 +276,19 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
     return lista;
   }
 
+  List<String> _extraerNombresIndice(List<ModeloVideo> videos) {
+    return List<String>.generate(
+      videos.length,
+      (i) => videos[i].nombreSinExtension,
+      growable: false,
+    );
+  }
+
   void _actualizarVideosVisibles() {
     setState(() {
       _conteosCategorias = _calcularConteosCategorias();
       _videosVisibles = _calcularVideosVisibles();
+      _nombresIndice = _extraerNombresIndice(_videosVisibles);
     });
   }
 
@@ -719,9 +731,7 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
                             final altoFila = (anchoCelda / 0.86) + 10.0;
 
                             return EnvoltorioBarraIndiceAlfabetico(
-                              nombres: videosFiltrados
-                                  .map((v) => v.nombreSinExtension)
-                                  .toList(growable: false),
+                              nombres: _nombresIndice,
                               scrollController: _controladorScrollCuadricula,
                               ordenInverso:
                                   _criterioOrden ==
@@ -758,41 +768,39 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
                                     final video = videosFiltrados[index];
                                     final seleccionado = _rutasSeleccionadas
                                         .contains(video.ruta);
-                                    return RepaintBoundary(
+                                    return TarjetaVideoCuadricula(
                                       key: ValueKey(video.ruta),
-                                      child: TarjetaVideoCuadricula(
-                                        video: video,
-                                        modoSeleccion: _enModoSeleccion,
-                                        estaSeleccionado: seleccionado,
-                                        alMantenerPresionado: () =>
-                                            _alternarSeleccionVideo(video.ruta),
-                                        alPresionar: () async {
-                                          if (_enModoSeleccion) {
-                                            _alternarSeleccionVideo(video.ruta);
-                                            return;
-                                          }
-                                          await PantallaReproductor.abrir(
-                                            context,
-                                            video,
-                                            listaReproduccion: videosFiltrados,
-                                            indiceInicial: index,
-                                          );
-                                          widget.alActualizar();
-                                          _actualizarVideosVisibles();
-                                        },
-                                        alAlternarFavorito: () {
-                                          widget.alActualizar();
-                                          _actualizarVideosVisibles();
-                                        },
-                                        alReiniciarProgreso: () {
-                                          widget.alActualizar();
-                                          _actualizarVideosVisibles();
-                                        },
-                                        alActualizar: () {
-                                          widget.alActualizar();
-                                          _actualizarVideosVisibles();
-                                        },
-                                      ),
+                                      video: video,
+                                      modoSeleccion: _enModoSeleccion,
+                                      estaSeleccionado: seleccionado,
+                                      alMantenerPresionado: () =>
+                                          _alternarSeleccionVideo(video.ruta),
+                                      alPresionar: () async {
+                                        if (_enModoSeleccion) {
+                                          _alternarSeleccionVideo(video.ruta);
+                                          return;
+                                        }
+                                        await PantallaReproductor.abrir(
+                                          context,
+                                          video,
+                                          listaReproduccion: videosFiltrados,
+                                          indiceInicial: index,
+                                        );
+                                        widget.alActualizar();
+                                        _actualizarVideosVisibles();
+                                      },
+                                      alAlternarFavorito: () {
+                                        widget.alActualizar();
+                                        _actualizarVideosVisibles();
+                                      },
+                                      alReiniciarProgreso: () {
+                                        widget.alActualizar();
+                                        _actualizarVideosVisibles();
+                                      },
+                                      alActualizar: () {
+                                        widget.alActualizar();
+                                        _actualizarVideosVisibles();
+                                      },
                                     );
                                   },
                                 ),
@@ -801,9 +809,7 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
                           },
                         )
                       : EnvoltorioBarraIndiceAlfabetico(
-                          nombres: videosFiltrados
-                              .map((v) => v.nombreSinExtension)
-                              .toList(growable: false),
+                          nombres: _nombresIndice,
                           scrollController: _controladorScrollLista,
                           ordenInverso:
                               _criterioOrden == CriterioOrdenVideos.nombreDesc,
@@ -831,41 +837,39 @@ class PestanaTodosLosVideosState extends State<PestanaTodosLosVideos>
                                 final video = videosFiltrados[index];
                                 final seleccionado = _rutasSeleccionadas
                                     .contains(video.ruta);
-                                return RepaintBoundary(
+                                return TarjetaVideo(
                                   key: ValueKey(video.ruta),
-                                  child: TarjetaVideo(
-                                    video: video,
-                                    modoSeleccion: _enModoSeleccion,
-                                    estaSeleccionado: seleccionado,
-                                    alMantenerPresionado: () =>
-                                        _alternarSeleccionVideo(video.ruta),
-                                    alPresionar: () async {
-                                      if (_enModoSeleccion) {
-                                        _alternarSeleccionVideo(video.ruta);
-                                        return;
-                                      }
-                                      await PantallaReproductor.abrir(
-                                        context,
-                                        video,
-                                        listaReproduccion: videosFiltrados,
-                                        indiceInicial: index,
-                                      );
-                                      widget.alActualizar();
-                                      _actualizarVideosVisibles();
-                                    },
-                                    alAlternarFavorito: () {
-                                      widget.alActualizar();
-                                      _actualizarVideosVisibles();
-                                    },
-                                    alReiniciarProgreso: () {
-                                      widget.alActualizar();
-                                      _actualizarVideosVisibles();
-                                    },
-                                    alActualizar: () {
-                                      widget.alActualizar();
-                                      _actualizarVideosVisibles();
-                                    },
-                                  ),
+                                  video: video,
+                                  modoSeleccion: _enModoSeleccion,
+                                  estaSeleccionado: seleccionado,
+                                  alMantenerPresionado: () =>
+                                      _alternarSeleccionVideo(video.ruta),
+                                  alPresionar: () async {
+                                    if (_enModoSeleccion) {
+                                      _alternarSeleccionVideo(video.ruta);
+                                      return;
+                                    }
+                                    await PantallaReproductor.abrir(
+                                      context,
+                                      video,
+                                      listaReproduccion: videosFiltrados,
+                                      indiceInicial: index,
+                                    );
+                                    widget.alActualizar();
+                                    _actualizarVideosVisibles();
+                                  },
+                                  alAlternarFavorito: () {
+                                    widget.alActualizar();
+                                    _actualizarVideosVisibles();
+                                  },
+                                  alReiniciarProgreso: () {
+                                    widget.alActualizar();
+                                    _actualizarVideosVisibles();
+                                  },
+                                  alActualizar: () {
+                                    widget.alActualizar();
+                                    _actualizarVideosVisibles();
+                                  },
                                 );
                               },
                             ),

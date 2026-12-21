@@ -46,6 +46,8 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
   int _direccionTransicion = 1; // 1 = profundizar, -1 = retroceder
 
   ResultadoExploracionDirectorio? _resultadoActual;
+  List<String> _nombresIndiceActual = const [];
+  List<String> _nombresIndiceGlobales = const [];
   bool _estaCargandoDirectorio = false;
   bool _modoTodasLasCarpetas = false;
   bool _mostrarCarpetasOcultas = false;
@@ -89,9 +91,32 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
     }
   }
 
+  List<String> _construirNombresIndiceResultado(
+    ResultadoExploracionDirectorio? resultado,
+  ) {
+    if (resultado == null) return const [];
+    return List<String>.unmodifiable([
+      for (final c in resultado.subcarpetas) c.nombre,
+      for (final v in resultado.videosDirectos) v.nombreSinExtension,
+    ]);
+  }
+
+  List<String> _construirNombresIndiceGlobales(
+    List<ModeloCarpetaVideo> carpetas,
+  ) {
+    return List<String>.generate(
+      carpetas.length,
+      (i) => carpetas[i].nombre,
+      growable: false,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _nombresIndiceGlobales = _construirNombresIndiceGlobales(
+      widget.carpetasGlobales,
+    );
     ServicioPreferencias.criterioOrdenNotifier.addListener(
       _alCambiarCriterioGlobal,
     );
@@ -99,6 +124,17 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
       _alCambiarArchivosGlobal,
     );
     _cargarRutaConfigurada();
+  }
+
+  @override
+  void didUpdateWidget(covariant PestanaCarpetas oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.carpetasGlobales, widget.carpetasGlobales) ||
+        oldWidget.carpetasGlobales.length != widget.carpetasGlobales.length) {
+      _nombresIndiceGlobales = _construirNombresIndiceGlobales(
+        widget.carpetasGlobales,
+      );
+    }
   }
 
   @override
@@ -159,14 +195,16 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
       _criterioOrden,
     );
 
+    final nuevoResultado = ResultadoExploracionDirectorio(
+      rutaActual: actual.rutaActual,
+      nombreActual: actual.nombreActual,
+      rutaPadre: actual.rutaPadre,
+      subcarpetas: subcarpetasOrdenadas,
+      videosDirectos: videosOrdenados,
+    );
     setState(() {
-      _resultadoActual = ResultadoExploracionDirectorio(
-        rutaActual: actual.rutaActual,
-        nombreActual: actual.nombreActual,
-        rutaPadre: actual.rutaPadre,
-        subcarpetas: subcarpetasOrdenadas,
-        videosDirectos: videosOrdenados,
-      );
+      _resultadoActual = nuevoResultado;
+      _nombresIndiceActual = _construirNombresIndiceResultado(nuevoResultado);
     });
   }
 
@@ -326,6 +364,9 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
       _rutaActualExploracion = ruta;
       if (resultadoInmediato != null) {
         _resultadoActual = resultadoInmediato;
+        _nombresIndiceActual = _construirNombresIndiceResultado(
+          resultadoInmediato,
+        );
         _estaCargandoDirectorio = false;
       } else if (!forzarRecarga) {
         _estaCargandoDirectorio = true;
@@ -350,6 +391,7 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
     if (!yaMostrado || _cambioContenidoDirectorio(resultadoInmediato, resultado)) {
       setState(() {
         _resultadoActual = resultado;
+        _nombresIndiceActual = _construirNombresIndiceResultado(resultado);
         _estaCargandoDirectorio = false;
       });
       if (!yaMostrado) {
@@ -604,74 +646,71 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
   Widget build(BuildContext context) {
     super.build(context);
     Theme.of(context);
-    return Scaffold(
-      backgroundColor: ColoresApp.fondoPrincipal,
-      body: Column(
-        children: [
-          // 1. BARRA DE MIGAS DE PAN (BREADCRUMBS) ESTILO EXPLORADOR CINEMÁTICO
-          _construirBarraMigasDePan(),
+    return Column(
+      children: [
+        // 1. BARRA DE MIGAS DE PAN (BREADCRUMBS) ESTILO EXPLORADOR CINEMÁTICO
+        _construirBarraMigasDePan(),
 
-          // 1.5 BARRA DE SELECCIÓN MÚLTIPLE O PORTAPAPELES (CORTAR / COPIAR / PEGAR)
-          if (_enModoSeleccion)
-            BarraSeleccionVideos(
-              cantidadSeleccionada: _rutasSeleccionadas.length,
-              totalDisponibles: _resultadoActual?.videosDirectos.length ?? 0,
-              alCortar: _cortarSeleccionados,
-              alCopiar: _copiarSeleccionados,
-              alAlternarSeleccionarTodos: _alternarSeleccionarTodosVideos,
-              alCancelar: () {
-                setState(() {
-                  _rutasSeleccionadas.clear();
-                });
-              },
-            )
-          else
-            BarraPortapapelesArchivos(
-              nombreDestino: !_modoTodasLasCarpetas
-                  ? _resultadoActual?.nombreActual
-                  : null,
-              alPegarAqui:
-                  (!_modoTodasLasCarpetas && _rutaActualExploracion != null)
-                  ? () => _pegarEnDirectorio(_rutaActualExploracion!)
-                  : null,
-            ),
-
-          // 2. LISTA DE ELEMENTOS VIRTUALIZADA CON TRANSICIÓN DIRECCIONAL FLUIDA
-          Expanded(
-            child: _modoTodasLasCarpetas
-                ? _construirVistaTodasLasCarpetas()
-                : AnimatedSwitcher(
-                    duration: duracionAnimacionSegura(
-                      context,
-                      const Duration(milliseconds: 170),
-                    ),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, animation) {
-                      final esEntrante =
-                          child.key == ValueKey(_rutaActualExploracion ?? '');
-                      final offsetInicial = esEntrante
-                          ? Offset(0.06 * _direccionTransicion, 0)
-                          : Offset(-0.04 * _direccionTransicion, 0);
-                      return FadeTransition(
-                        opacity: animation,
-                        child: SlideTransition(
-                          position: Tween<Offset>(
-                            begin: offsetInicial,
-                            end: Offset.zero,
-                          ).animate(animation),
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: KeyedSubtree(
-                      key: ValueKey(_rutaActualExploracion ?? ''),
-                      child: _construirVistaJerarquicaLazy(),
-                    ),
-                  ),
+        // 1.5 BARRA DE SELECCIÓN MÚLTIPLE O PORTAPAPELES (CORTAR / COPIAR / PEGAR)
+        if (_enModoSeleccion)
+          BarraSeleccionVideos(
+            cantidadSeleccionada: _rutasSeleccionadas.length,
+            totalDisponibles: _resultadoActual?.videosDirectos.length ?? 0,
+            alCortar: _cortarSeleccionados,
+            alCopiar: _copiarSeleccionados,
+            alAlternarSeleccionarTodos: _alternarSeleccionarTodosVideos,
+            alCancelar: () {
+              setState(() {
+                _rutasSeleccionadas.clear();
+              });
+            },
+          )
+        else
+          BarraPortapapelesArchivos(
+            nombreDestino: !_modoTodasLasCarpetas
+                ? _resultadoActual?.nombreActual
+                : null,
+            alPegarAqui:
+                (!_modoTodasLasCarpetas && _rutaActualExploracion != null)
+                ? () => _pegarEnDirectorio(_rutaActualExploracion!)
+                : null,
           ),
-        ],
-      ),
+
+        // 2. LISTA DE ELEMENTOS VIRTUALIZADA CON TRANSICIÓN DIRECCIONAL FLUIDA
+        Expanded(
+          child: _modoTodasLasCarpetas
+              ? _construirVistaTodasLasCarpetas()
+              : AnimatedSwitcher(
+                  duration: duracionAnimacionSegura(
+                    context,
+                    const Duration(milliseconds: 170),
+                  ),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, animation) {
+                    final esEntrante =
+                        child.key == ValueKey(_rutaActualExploracion ?? '');
+                    final offsetInicial = esEntrante
+                        ? Offset(0.06 * _direccionTransicion, 0)
+                        : Offset(-0.04 * _direccionTransicion, 0);
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: offsetInicial,
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: KeyedSubtree(
+                    key: ValueKey(_rutaActualExploracion ?? ''),
+                    child: _construirVistaJerarquicaLazy(),
+                  ),
+                ),
+        ),
+      ],
     );
   }
 
@@ -1011,10 +1050,6 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
       resultado.rutaActual,
     );
 
-    final nombresIndice = <String>[
-      for (final c in subcarpetas) c.nombre,
-      for (final v in videos) v.nombreSinExtension,
-    ];
     const double altoEstimadoCarpeta = 71.0;
 
     return RefreshIndicator(
@@ -1031,7 +1066,7 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
         }
       },
       child: EnvoltorioBarraIndiceAlfabetico(
-        nombres: nombresIndice,
+        nombres: _nombresIndiceActual,
         scrollController: controladorScroll,
         ordenInverso: _criterioOrden == CriterioOrdenVideos.nombreDesc,
         calcularOffsetParaIndice: (idx) {
@@ -1059,16 +1094,14 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
                 itemCount: subcarpetas.length,
                 itemBuilder: (context, index) {
                   final subcarpeta = subcarpetas[index];
-                  return RepaintBoundary(
+                  return TarjetaCarpeta(
                     key: ValueKey(subcarpeta.ruta),
-                    child: TarjetaCarpeta(
-                      carpeta: subcarpeta,
-                      alPresionar: () {
-                        _navegarADirectorio(subcarpeta.ruta);
-                      },
-                      alRenombrar: () => _renombrarCarpeta(subcarpeta),
-                      alPegarAqui: () => _pegarEnDirectorio(subcarpeta.ruta),
-                    ),
+                    carpeta: subcarpeta,
+                    alPresionar: () {
+                      _navegarADirectorio(subcarpeta.ruta);
+                    },
+                    alRenombrar: () => _renombrarCarpeta(subcarpeta),
+                    alPegarAqui: () => _pegarEnDirectorio(subcarpeta.ruta),
                   );
                 },
               ),
@@ -1083,46 +1116,44 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
                     final seleccionado = _rutasSeleccionadas.contains(
                       video.ruta,
                     );
-                    return RepaintBoundary(
+                    return TarjetaVideo(
                       key: ValueKey(video.ruta),
-                      child: TarjetaVideo(
-                        video: video,
-                        modoSeleccion: _enModoSeleccion,
-                        estaSeleccionado: seleccionado,
-                        alMantenerPresionado: () =>
-                            _alternarSeleccionVideo(video.ruta),
-                        alPresionar: () async {
-                          if (_enModoSeleccion) {
-                            _alternarSeleccionVideo(video.ruta);
-                            return;
-                          }
-                          await PantallaReproductor.abrir(
-                            context,
-                            video,
-                            listaReproduccion: videos,
-                            indiceInicial: index,
-                          );
-                          await ServicioPreferencias.enriquecerVideosConProgreso(
-                            videos,
-                          );
-                          if (mounted) {
-                            setState(() {});
-                            widget.alActualizar();
-                          }
-                        },
-                        alAlternarFavorito: () {
-                          if (mounted) {
-                            setState(() {});
-                            widget.alActualizar();
-                          }
-                        },
-                        alActualizar: () {
-                          if (mounted) {
-                            setState(() {});
-                            widget.alActualizar();
-                          }
-                        },
-                      ),
+                      video: video,
+                      modoSeleccion: _enModoSeleccion,
+                      estaSeleccionado: seleccionado,
+                      alMantenerPresionado: () =>
+                          _alternarSeleccionVideo(video.ruta),
+                      alPresionar: () async {
+                        if (_enModoSeleccion) {
+                          _alternarSeleccionVideo(video.ruta);
+                          return;
+                        }
+                        await PantallaReproductor.abrir(
+                          context,
+                          video,
+                          listaReproduccion: videos,
+                          indiceInicial: index,
+                        );
+                        await ServicioPreferencias.enriquecerVideosConProgreso(
+                          videos,
+                        );
+                        if (mounted) {
+                          setState(() {});
+                          widget.alActualizar();
+                        }
+                      },
+                      alAlternarFavorito: () {
+                        if (mounted) {
+                          setState(() {});
+                          widget.alActualizar();
+                        }
+                      },
+                      alActualizar: () {
+                        if (mounted) {
+                          setState(() {});
+                          widget.alActualizar();
+                        }
+                      },
                     );
                   },
                   childCount: videos.length,
@@ -1157,9 +1188,7 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
       backgroundColor: ColoresApp.fondoSecundario,
       onRefresh: widget.alRefrescar,
       child: EnvoltorioBarraIndiceAlfabetico(
-        nombres: widget.carpetasGlobales
-            .map((c) => c.nombre)
-            .toList(growable: false),
+        nombres: _nombresIndiceGlobales,
         scrollController: _scrollControllerTodas,
         calcularOffsetParaIndice: (idx) => 8.0 + (idx * 71.0),
         child: Scrollbar(
@@ -1180,16 +1209,14 @@ class PestanaCarpetasState extends State<PestanaCarpetas>
             itemCount: widget.carpetasGlobales.length,
             itemBuilder: (context, index) {
               final carpeta = widget.carpetasGlobales[index];
-              return RepaintBoundary(
+              return TarjetaCarpeta(
                 key: ValueKey(carpeta.ruta),
-                child: TarjetaCarpeta(
-                  carpeta: carpeta,
-                  alPresionar: () {
-                    unawaited(_navegarADirectorio(carpeta.ruta));
-                  },
-                  alRenombrar: () => _renombrarCarpeta(carpeta),
-                  alPegarAqui: () => _pegarEnDirectorio(carpeta.ruta),
-                ),
+                carpeta: carpeta,
+                alPresionar: () {
+                  unawaited(_navegarADirectorio(carpeta.ruta));
+                },
+                alRenombrar: () => _renombrarCarpeta(carpeta),
+                alPegarAqui: () => _pegarEnDirectorio(carpeta.ruta),
               );
             },
           ),
