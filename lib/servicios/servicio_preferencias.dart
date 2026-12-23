@@ -7,6 +7,7 @@ import '../constantes/colores_app.dart';
 import '../modelos/modelo_aviso_siguiente_video.dart';
 import '../modelos/modelo_config_fondo_difuminado.dart';
 import '../modelos/modelo_config_glassmorphism.dart';
+import '../modelos/modelo_config_pistas_video.dart';
 import '../modelos/modelo_estilo_subtitulos.dart';
 import '../modelos/modelo_opciones_reproduccion.dart';
 import '../modelos/modelo_orden_videos.dart';
@@ -27,6 +28,10 @@ class ServicioPreferencias {
   // Cola secuencial de escrituras de progreso para evitar carreras lectura/escritura.
   static Future<void>? _ultimaEscrituraProgreso;
 
+  // Caché en RAM + cola secuencial para configuración de pistas (audio/subtítulos) por video.
+  static Map<String, ConfiguracionPistasVideo>? _cachePistasVideos;
+  static Future<void>? _ultimaEscrituraPistas;
+
   /// Notificador reactivo de cambios en el progreso/completado de videos.
   static final ValueNotifier<int> versionProgreso = ValueNotifier<int>(0);
 
@@ -35,13 +40,20 @@ class ServicioPreferencias {
     versionProgreso.value++;
   }
 
-  /// Espera a que terminen todas las escrituras de progreso/completado en curso.
+  /// Espera a que terminen todas las escrituras de progreso/completado/pistas en curso.
   static Future<void> esperarEscriturasPendientes() async {
-    final pendiente = _ultimaEscrituraProgreso;
-    if (pendiente == null) return;
-    try {
-      await pendiente;
-    } catch (_) {}
+    final pendienteProgreso = _ultimaEscrituraProgreso;
+    final pendientePistas = _ultimaEscrituraPistas;
+    if (pendienteProgreso != null) {
+      try {
+        await pendienteProgreso;
+      } catch (_) {}
+    }
+    if (pendientePistas != null) {
+      try {
+        await pendientePistas;
+      } catch (_) {}
+    }
   }
 
   static Future<T> _encolarEscrituraProgreso<T>(
@@ -78,6 +90,8 @@ class ServicioPreferencias {
   static void reiniciarInstanciaParaPruebas() {
     _instanciaPrefs = null;
     _ultimaEscrituraProgreso = null;
+    _cachePistasVideos = null;
+    _ultimaEscrituraPistas = null;
     criterioOrdenNotifier.value = CriterioOrdenVideos.nombreAsc;
     opacidadPanelesNotifier.value = opacidadPanelesPorDefecto;
     carruselMasVideosNotifier.value = false;
@@ -385,6 +399,14 @@ class ServicioPreferencias {
         } catch (_) {}
       }
 
+      // Migrar caché de pistas de audio y subtítulos
+      final cachePistas = _cargarCachePistasDesdePrefs(prefs);
+      final configAnterior = cachePistas.remove(rutaAnterior);
+      if (configAnterior != null) {
+        cachePistas[rutaNueva] = configAnterior;
+        await _persistirCachePistasEnPrefs(prefs, cachePistas);
+      }
+
       notificarCambioProgreso();
     });
   }
@@ -468,6 +490,33 @@ class ServicioPreferencias {
         final nuevaRaiz = reemplazarRuta(raizGuardada);
         if (nuevaRaiz != raizGuardada) {
           await prefs.setString(_prefClaveCarpetaRaiz, nuevaRaiz);
+        }
+      }
+
+      // Migrar caché de pistas de audio y subtítulos (ruta de video y subtítulos externos en la carpeta)
+      final cachePistas = _cargarCachePistasDesdePrefs(prefs);
+      if (cachePistas.isNotEmpty) {
+        final mapaMigrado = <String, ConfiguracionPistasVideo>{};
+        var huboCambioPistas = false;
+        for (final entrada in cachePistas.entries) {
+          final rutaActualizada = reemplazarRuta(entrada.key);
+          var config = entrada.value;
+          if (rutaActualizada != entrada.key) {
+            huboCambioPistas = true;
+          }
+          final rutaSubExt = config.subtituloRutaExterna;
+          if (rutaSubExt != null && rutaSubExt.isNotEmpty) {
+            final rutaSubNueva = reemplazarRuta(rutaSubExt);
+            if (rutaSubNueva != rutaSubExt) {
+              config = config.copiarCon(subtituloRutaExterna: rutaSubNueva);
+              huboCambioPistas = true;
+            }
+          }
+          mapaMigrado[rutaActualizada] = config;
+        }
+        if (huboCambioPistas) {
+          _cachePistasVideos = mapaMigrado;
+          await _persistirCachePistasEnPrefs(prefs, mapaMigrado);
         }
       }
 
@@ -1231,6 +1280,145 @@ class ServicioPreferencias {
       tamanoMiniReproductorNotifier.value = tamano;
     }
     return tamano;
+  }
+
+  // ===================== CACHÉ DE PISTAS (AUDIO Y SUBTÍTULOS) POR VIDEO =====================
+  static const String _prefClaveCachePistasVideos =
+      'cache_pistas_audio_subtitulos_v1';
+
+  /// Límite LRU de videos recordados en la caché de pistas para mantener
+  /// lecturas/escrituras sub-milisegundo sin inflar SharedPreferences.
+  static const int maxEntradasCachePistasVideos = 500;
+
+  static Future<T> _encolarEscrituraPistas<T>(
+    Future<T> Function() operacion,
+  ) {
+    final previa = _ultimaEscrituraPistas;
+    final siguiente = previa == null
+        ? operacion()
+        : previa.catchError((_) {}).then((_) => operacion());
+    late final Future<void> marcador;
+    marcador = siguiente.then((_) {}, onError: (_) {}).whenComplete(() {
+      if (identical(_ultimaEscrituraPistas, marcador)) {
+        _ultimaEscrituraPistas = null;
+      }
+    });
+    _ultimaEscrituraPistas = marcador;
+    return siguiente;
+  }
+
+  static Map<String, ConfiguracionPistasVideo> _cargarCachePistasDesdePrefs(
+    SharedPreferences prefs,
+  ) {
+    final existente = _cachePistasVideos;
+    if (existente != null) return existente;
+
+    final resultado = <String, ConfiguracionPistasVideo>{};
+    final jsonStr = prefs.getString(_prefClaveCachePistasVideos);
+    if (jsonStr != null && jsonStr.isNotEmpty) {
+      try {
+        final dec = jsonDecode(jsonStr);
+        if (dec is Map) {
+          for (final entrada in dec.entries) {
+            final clave = entrada.key.toString();
+            final valor = entrada.value;
+            if (clave.isEmpty || valor is! Map) continue;
+            final config = ConfiguracionPistasVideo.desdeMapa(
+              valor.map((k, v) => MapEntry(k.toString(), v)),
+            );
+            if (config != null) {
+              resultado[clave] = config;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    _cachePistasVideos = resultado;
+    return resultado;
+  }
+
+  static Future<void> _persistirCachePistasEnPrefs(
+    SharedPreferences prefs,
+    Map<String, ConfiguracionPistasVideo> mapa,
+  ) async {
+    if (mapa.length > maxEntradasCachePistasVideos) {
+      final ordenadas = mapa.entries.toList(growable: false)
+        ..sort(
+          (a, b) => b.value.actualizadoEnMs.compareTo(a.value.actualizadoEnMs),
+        );
+      mapa
+        ..clear()
+        ..addEntries(ordenadas.take(maxEntradasCachePistasVideos));
+    }
+
+    final serializable = <String, Map<String, dynamic>>{};
+    for (final entrada in mapa.entries) {
+      if (entrada.value.tienePersonalizacion) {
+        serializable[entrada.key] = entrada.value.aMapa();
+      }
+    }
+
+    if (serializable.isEmpty) {
+      await prefs.remove(_prefClaveCachePistasVideos);
+    } else {
+      await prefs.setString(
+        _prefClaveCachePistasVideos,
+        jsonEncode(serializable),
+      );
+    }
+  }
+
+  /// Obtiene la configuración de pistas de audio y subtítulos guardada en caché
+  /// para [rutaVideo] (`null` si el video nunca se personalizó).
+  static Future<ConfiguracionPistasVideo?> obtenerConfiguracionPistasVideo(
+    String rutaVideo,
+  ) async {
+    if (rutaVideo.trim().isEmpty) return null;
+    final cacheRam = _cachePistasVideos;
+    if (cacheRam != null) {
+      return cacheRam[rutaVideo];
+    }
+    final prefs = await _obtenerInstancia();
+    final cache = _cargarCachePistasDesdePrefs(prefs);
+    return cache[rutaVideo];
+  }
+
+  /// Guarda en caché RAM + disco la configuración de audio y subtítulos de [rutaVideo].
+  static Future<void> guardarConfiguracionPistasVideo(
+    String rutaVideo,
+    ConfiguracionPistasVideo config,
+  ) {
+    if (rutaVideo.trim().isEmpty) return Future<void>.value();
+    if (!config.tienePersonalizacion) {
+      return eliminarConfiguracionPistasVideo(rutaVideo);
+    }
+
+    final cacheRam = _cachePistasVideos;
+    if (cacheRam != null) {
+      cacheRam[rutaVideo] = config;
+    }
+
+    return _encolarEscrituraPistas(() async {
+      final prefs = await _obtenerInstancia();
+      final cache = _cargarCachePistasDesdePrefs(prefs);
+      cache[rutaVideo] = config;
+      await _persistirCachePistasEnPrefs(prefs, cache);
+    });
+  }
+
+  /// Elimina de la caché la configuración de pistas guardada para [rutaVideo].
+  static Future<void> eliminarConfiguracionPistasVideo(String rutaVideo) {
+    if (rutaVideo.trim().isEmpty) return Future<void>.value();
+    _cachePistasVideos?.remove(rutaVideo);
+
+    return _encolarEscrituraPistas(() async {
+      final prefs = await _obtenerInstancia();
+      final cache = _cargarCachePistasDesdePrefs(prefs);
+      if (cache.remove(rutaVideo) != null) {
+        await _persistirCachePistasEnPrefs(prefs, cache);
+      }
+    });
   }
 
   /// Hidrata en paralelo todas las preferencias reactivas de UI y reproducción.

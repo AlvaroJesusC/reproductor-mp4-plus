@@ -14,6 +14,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../constantes/colores_app.dart';
 import '../modelos/modelo_aviso_siguiente_video.dart';
 import '../modelos/modelo_capitulo_video.dart';
+import '../modelos/modelo_config_pistas_video.dart';
 import '../modelos/modelo_estilo_subtitulos.dart';
 import '../modelos/modelo_opciones_reproduccion.dart';
 import '../modelos/modelo_orden_videos.dart';
@@ -23,6 +24,7 @@ import '../servicios/acumulador_salto_rapido.dart';
 import '../servicios/logica_acople_zoom.dart';
 import '../servicios/logica_amplificador_audio.dart';
 import '../servicios/logica_modo_noche_audio.dart';
+import '../servicios/logica_persistencia_pistas.dart';
 import '../servicios/logica_reanudacion_video.dart';
 import '../servicios/piscina_reproductor.dart';
 import '../servicios/servicio_almacenamiento_video.dart';
@@ -200,6 +202,13 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   bool _consultandoPistas = false;
   bool _consultaPistasPendiente = false;
   Timer? _temporizadorReintentoPistas;
+  ConfiguracionPistasVideo? _configPistasGuardada;
+  bool _subtituloExternoGuardadoExiste = false;
+  bool _restauracionAudioResuelta = false;
+  bool _restauracionSubtituloResuelta = false;
+  bool _reconciliandoPistas = false;
+  String? _ultimaSubVisibilityAplicada;
+  final Set<String> _rutasSubtitulosExternosCargados = <String>{};
 
   /// Control reactivo de la opacidad del filtro de atenuación nocturna (sub-cero).
   final ValueNotifier<double> _opacidadFiltroNoche = ValueNotifier(0.0);
@@ -518,6 +527,20 @@ class _PantallaReproductorState extends State<PantallaReproductor>
             ? _reproductor.state.position.inMilliseconds
             : _videoActual.posicionGuardadaMs;
         _estabaReproduciendoMotor = _reproductor.state.playing;
+        // El motor ya viene reproduciendo desde el mini-reproductor con sus pistas activas:
+        // no tocar aid/sid para garantizar cero cortes de audio ni parpadeo de subtítulos.
+        _restauracionAudioResuelta = true;
+        _restauracionSubtituloResuelta = true;
+        final rutaPip = _videoActual.ruta;
+        unawaited(
+          ServicioPreferencias.obtenerConfiguracionPistasVideo(rutaPip)
+              .then((cfg) {
+                if (mounted && !_estaSaliendo && _videoActual.ruta == rutaPip) {
+                  _configPistasGuardada ??= cfg;
+                }
+              })
+              .catchError((_) {}),
+        );
 
         _configurarSuscripcionesMotor();
         _sincronizarEstadoInterfaz();
@@ -556,7 +579,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       if (!mounted || _estaSaliendo) return;
 
       // Adquirir instancia precalentada del pool (<50 ms) EN PARALELO con
-      // verificación de archivo y posición guardada (un solo Future.wait antes de open).
+      // verificación de archivo, posición y pistas guardadas (un solo Future.wait antes de open).
       final archivoInicial = File(_videoActual.ruta);
       final datosInicio = await Future.wait<Object?>([
         PiscinaReproductor.instancia.adquirir(),
@@ -564,6 +587,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         ServicioPreferencias.esVideoCompletado(_videoActual.ruta),
         ServicioPreferencias.obtenerPosicionGuardada(_videoActual.ruta),
         ServicioPreferencias.obtenerDuracionGuardada(_videoActual.ruta),
+        ServicioPreferencias.obtenerConfiguracionPistasVideo(_videoActual.ruta),
       ]);
       if (!mounted || _estaSaliendo) return;
 
@@ -873,6 +897,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
             final dynamic platform = _reproductor.platform;
             if (platform != null) {
               await platform.setProperty('hwdec', 'no');
+              await _aplicarPropiedadesPistasPreReapertura(platform);
             }
             final mediaFallback = posPreservarMs >
                     LogicaReanudacionVideo.umbralMinimoProgresoMs
@@ -924,6 +949,13 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _seekPendienteMs = null;
     _seekPendienteExacto = false;
     _temporizadorGuardarSeek?.cancel();
+    _configPistasGuardada = null;
+    _subtituloExternoGuardadoExiste = false;
+    _restauracionAudioResuelta = false;
+    _restauracionSubtituloResuelta = false;
+    _reconciliandoPistas = false;
+    _ultimaSubVisibilityAplicada = null;
+    _rutasSubtitulosExternosCargados.clear();
 
     try {
       if (!omitirEsperaEscritura) {
@@ -939,7 +971,7 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       // Leer existencia y estado persistido en un único lote paralelo (o usar el ya precargado).
       final List<Object?> datosArchivo;
       if (datosArchivoPrecargados != null &&
-          datosArchivoPrecargados.length >= 4) {
+          datosArchivoPrecargados.length >= 5) {
         datosArchivo = datosArchivoPrecargados;
       } else {
         final archivo = File(_videoActual.ruta);
@@ -948,6 +980,9 @@ class _PantallaReproductorState extends State<PantallaReproductor>
           ServicioPreferencias.esVideoCompletado(_videoActual.ruta),
           ServicioPreferencias.obtenerPosicionGuardada(_videoActual.ruta),
           ServicioPreferencias.obtenerDuracionGuardada(_videoActual.ruta),
+          ServicioPreferencias.obtenerConfiguracionPistasVideo(
+            _videoActual.ruta,
+          ),
         ]);
         if (!mounted || _estaSaliendo || idCarga != _idCargaVideo) return;
       }
@@ -966,6 +1001,23 @@ class _PantallaReproductorState extends State<PantallaReproductor>
           ? 0
           : (datosArchivo[2] as int);
       final duracionDiscoMs = datosArchivo[3] as int;
+      final configPistas = datosArchivo[4] as ConfiguracionPistasVideo?;
+
+      var subtituloExternoExiste = false;
+      final rutaSubExterno = configPistas?.subtituloRutaExterna?.trim();
+      if (configPistas != null &&
+          configPistas.subtituloEsExterno &&
+          rutaSubExterno != null &&
+          rutaSubExterno.isNotEmpty) {
+        try {
+          subtituloExternoExiste = await File(rutaSubExterno).exists();
+        } catch (_) {
+          subtituloExternoExiste = false;
+        }
+        if (!mounted || _estaSaliendo || idCarga != _idCargaVideo) return;
+      }
+      _configPistasGuardada = configPistas;
+      _subtituloExternoGuardadoExiste = subtituloExternoExiste;
 
       _videoActual.estaCompletado = estaCompletadoEnDisco;
       if (duracionDiscoMs > 0 && _videoActual.duracionTotalMs <= 0) {
@@ -1017,19 +1069,30 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         _intensidadModoNocheActual = intensidadInicial;
       }
 
-      // Al cambiar de video sobre una instancia ya usada, restablecer selección
-      // de pistas en paralelo para que `aid`/`sid` previos no afecten al nuevo archivo.
-      // En apertura inicial la instancia del pool ya viene limpia.
-      if (!esAperturaInicial && platformPreOpen != null) {
-        tareasPreOpen.addAll([
-          _establecerPropiedadMpvSegura(platformPreOpen, 'aid', 'auto'),
-          _establecerPropiedadMpvSegura(platformPreOpen, 'sid', 'auto'),
-          _establecerPropiedadMpvSegura(
-            platformPreOpen,
-            'sub-visibility',
-            'no',
-          ),
-        ]);
+      // Fijar `aid`, `sid` y `sub-visibility` ANTES de `open()` para que libmpv
+      // abra directamente las pistas guardadas en caché desde el fotograma 0 y
+      // durante el seek `Media.start` (cero cortes de audio y cero trabado de subtítulos).
+      final propsPistasPreOpen =
+          LogicaPersistenciaPistas.calcularPropiedadesPreApertura(
+            config: configPistas,
+            esAperturaInicial: esAperturaInicial,
+            subtituloExternoExiste: subtituloExternoExiste,
+          );
+      if (platformPreOpen != null && propsPistasPreOpen.isNotEmpty) {
+        for (final entrada in propsPistasPreOpen.entries) {
+          tareasPreOpen.add(
+            _establecerPropiedadMpvSegura(
+              platformPreOpen,
+              entrada.key,
+              entrada.value,
+            ),
+          );
+        }
+        if (propsPistasPreOpen.containsKey('sub-visibility')) {
+          _ultimaSubVisibilityAplicada = propsPistasPreOpen['sub-visibility'];
+        }
+      } else if (esAperturaInicial) {
+        _ultimaSubVisibilityAplicada = 'no';
       }
       if (tareasPreOpen.isNotEmpty) {
         await Future.wait<void>(tareasPreOpen);
@@ -1578,12 +1641,19 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       _videoActual.estaCompletado = false;
       _videoActual.posicionGuardadaMs = 0;
       unawaited(
-        _reproductor.open(Media(_videoActual.ruta), play: true).then((_) {
-          if (mounted && !_estaSaliendo) {
-            unawaited(_cargarPistasDesdeMotor());
-            _programarReintentosDeteccionPistas(_idCargaVideo);
-          }
-        }).catchError((_) {}),
+        () async {
+          try {
+            final dynamic platform = _reproductor.platform;
+            if (platform != null) {
+              await _aplicarPropiedadesPistasPreReapertura(platform);
+            }
+            await _reproductor.open(Media(_videoActual.ruta), play: true);
+            if (mounted && !_estaSaliendo) {
+              unawaited(_cargarPistasDesdeMotor());
+              _programarReintentosDeteccionPistas(_idCargaVideo);
+            }
+          } catch (_) {}
+        }(),
       );
       _reiniciarTemporizadorOcultarControles();
       return;
@@ -2231,17 +2301,30 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       _estadoPistasNotifier.value = nuevoEstado;
 
       // Habilitar renderizado nativo de libmpv únicamente cuando la pista activa
-      // de subtítulo sea basada en imágenes (PGS/VobSub/DVB), manteniendo
-      // `sub-visibility=no` para subtítulos de texto que dibuja Flutter SubtitleView.
+      // de subtítulo sea basada en imágenes (PGS/VobSub/DVB), evitando IPC
+      // redundante sobre la tubería de subtítulos cuando no hubo cambio real.
       if (platform != null) {
         final subActiva = nuevoEstado.pistaSubtituloActiva;
-        final usarRenderNativoSub = subActiva?.esSubtituloImagen ?? false;
-        await _establecerPropiedadMpvSegura(
-          platform,
-          'sub-visibility',
-          usarRenderNativoSub ? 'yes' : 'no',
-        );
+        final valorSubVisibility =
+            (subActiva?.esSubtituloImagen ?? false) ? 'yes' : 'no';
+        if (_ultimaSubVisibilityAplicada != valorSubVisibility) {
+          _ultimaSubVisibilityAplicada = valorSubVisibility;
+          await _establecerPropiedadMpvSegura(
+            platform,
+            'sub-visibility',
+            valorSubVisibility,
+          );
+        }
       }
+
+      // Verificar una sola vez que libmpv coincida con la caché guardada
+      // (si ya coincide desde pre-open no envía ningún comando, evitando cortes).
+      await _reconciliarPistasGuardadasPostApertura(
+        idCarga: idCargaActual,
+        estadoActual: nuevoEstado,
+        aidMpvActual: aidActual,
+        sidMpvActual: sidActual,
+      );
     } catch (_) {
       if (mounted && !_estaSaliendo && idCargaActual == _idCargaVideo) {
         _estadoPistasNotifier.value = _estadoPistasNotifier.value.copiarCon(
@@ -2257,11 +2340,190 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     }
   }
 
-  /// Selecciona una pista de audio (o `null` para silenciar la pista de audio).
+  /// Prepara las propiedades de pistas antes de reabrir el mismo video (fallback
+  /// a software o repetición desde el inicio) conservando audio y subtítulos.
+  Future<void> _aplicarPropiedadesPistasPreReapertura(dynamic platform) async {
+    _ultimaSubVisibilityAplicada = null;
+    if (_configPistasGuardada?.subtituloEsExterno ?? false) {
+      _restauracionSubtituloResuelta = false;
+      _rutasSubtitulosExternosCargados.clear();
+    }
+    final props = LogicaPersistenciaPistas.calcularPropiedadesPreApertura(
+      config: _configPistasGuardada,
+      esAperturaInicial: false,
+      subtituloExternoExiste: _subtituloExternoGuardadoExiste,
+    );
+    if (props.isEmpty) return;
+    await Future.wait<void>([
+      for (final entrada in props.entries)
+        _establecerPropiedadMpvSegura(platform, entrada.key, entrada.value),
+    ]);
+    if (props.containsKey('sub-visibility')) {
+      _ultimaSubVisibilityAplicada = props['sub-visibility'];
+    }
+  }
+
+  /// Reconcilia una sola vez las pistas restauradas tras la apertura.
+  /// En el caso normal (pistas incrustadas o desactivadas aplicadas pre-open),
+  /// detecta que ya coinciden y no toca libmpv: cero cortes de audio ni
+  /// parpadeos/trabado de subtítulos.
+  Future<void> _reconciliarPistasGuardadasPostApertura({
+    required int idCarga,
+    required EstadoPistasReproductor estadoActual,
+    required String aidMpvActual,
+    required String sidMpvActual,
+  }) async {
+    if (_reconciliandoPistas ||
+        !mounted ||
+        _estaSaliendo ||
+        !_reproductorCreado ||
+        idCarga != _idCargaVideo) {
+      return;
+    }
+
+    final config = _configPistasGuardada;
+    if (config == null || !config.tienePersonalizacion) {
+      _restauracionAudioResuelta = true;
+      _restauracionSubtituloResuelta = true;
+      return;
+    }
+    if (_restauracionAudioResuelta && _restauracionSubtituloResuelta) {
+      return;
+    }
+
+    final motorListo =
+        estadoActual.pistasAudio.isNotEmpty ||
+        estadoActual.pistasSubtitulos.isNotEmpty ||
+        _reproductor.state.duration > Duration.zero;
+
+    final resultado = LogicaPersistenciaPistas.evaluarReconciliacionPostApertura(
+      config: config,
+      estadoActual: estadoActual,
+      motorListo: motorListo,
+      audioYaResuelto: _restauracionAudioResuelta,
+      subtituloYaResuelto: _restauracionSubtituloResuelta,
+      subtituloExternoExiste: _subtituloExternoGuardadoExiste,
+      aidMpvActual: aidMpvActual,
+      sidMpvActual: sidMpvActual,
+    );
+
+    _reconciliandoPistas = true;
+    var seAplicoCambio = false;
+    try {
+      switch (resultado.accionAudio) {
+        case AudioEsperandoPistas():
+          break;
+        case AudioYaCoincide():
+          _restauracionAudioResuelta = true;
+        case AudioSilenciar():
+          _restauracionAudioResuelta = true;
+          await _reproductor.setAudioTrack(AudioTrack.no());
+          seAplicoCambio = true;
+        case AudioAplicarPista(:final pista):
+          _restauracionAudioResuelta = true;
+          await _reproductor.setAudioTrack(pista.aAudioTrack());
+          seAplicoCambio = true;
+      }
+
+      if (!mounted || _estaSaliendo || idCarga != _idCargaVideo) return;
+
+      switch (resultado.accionSubtitulo) {
+        case SubtituloEsperandoPistas():
+          break;
+        case SubtituloYaCoincide():
+          _restauracionSubtituloResuelta = true;
+        case SubtituloDesactivar():
+          _restauracionSubtituloResuelta = true;
+          final dynamic platform = _reproductor.platform;
+          if (platform != null && _ultimaSubVisibilityAplicada != 'no') {
+            _ultimaSubVisibilityAplicada = 'no';
+            await _establecerPropiedadMpvSegura(
+              platform,
+              'sub-visibility',
+              'no',
+            );
+          }
+          await _reproductor.setSubtitleTrack(SubtitleTrack.no());
+          seAplicoCambio = true;
+        case SubtituloAplicarPista(:final pista):
+          _restauracionSubtituloResuelta = true;
+          final dynamic platform = _reproductor.platform;
+          final vis = pista.esSubtituloImagen ? 'yes' : 'no';
+          if (platform != null && _ultimaSubVisibilityAplicada != vis) {
+            _ultimaSubVisibilityAplicada = vis;
+            await _establecerPropiedadMpvSegura(
+              platform,
+              'sub-visibility',
+              vis,
+            );
+          }
+          await _reproductor.setSubtitleTrack(pista.aSubtitleTrack());
+          seAplicoCambio = true;
+        case SubtituloCargarExterno(:final rutaExterna, :final titulo):
+          _restauracionSubtituloResuelta = true;
+          final dynamic platform = _reproductor.platform;
+          if (platform != null) {
+            if (_ultimaSubVisibilityAplicada != 'no') {
+              _ultimaSubVisibilityAplicada = 'no';
+              await _establecerPropiedadMpvSegura(
+                platform,
+                'sub-visibility',
+                'no',
+              );
+            }
+            _rutasSubtitulosExternosCargados.add(
+              LogicaPersistenciaPistas.normalizarRuta(rutaExterna),
+            );
+            await _ejecutarComandoMpvSeguro(
+              platform,
+              <String>['sub-add', rutaExterna, 'select', titulo],
+            );
+            seAplicoCambio = true;
+          }
+      }
+    } catch (_) {
+    } finally {
+      _reconciliandoPistas = false;
+    }
+
+    if (seAplicoCambio &&
+        mounted &&
+        !_estaSaliendo &&
+        idCarga == _idCargaVideo) {
+      await Future<void>.delayed(const Duration(milliseconds: 110));
+      if (mounted && !_estaSaliendo && idCarga == _idCargaVideo) {
+        _consultaPistasPendiente = true;
+      }
+    }
+  }
+
+  /// Selecciona una pista de audio (o `null` para silenciar) y guarda la elección en caché.
   void _seleccionarPistaAudio(PistaMedia? pista) {
     if (!_estaInicializado || _estaSaliendo) return;
     final nuevoId = pista?.id ?? 'no';
-    _estadoPistasNotifier.value = _estadoPistasNotifier.value.copiarCon(
+    final estadoActual = _estadoPistasNotifier.value;
+
+    final nuevaConfig = LogicaPersistenciaPistas.construirActualizacionAudio(
+      previa: _configPistasGuardada,
+      pista: pista,
+      ahoraMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    _configPistasGuardada = nuevaConfig;
+    _restauracionAudioResuelta = true;
+    unawaited(
+      ServicioPreferencias.guardarConfiguracionPistasVideo(
+        _videoActual.ruta,
+        nuevaConfig,
+      ).catchError((_) {}),
+    );
+
+    final yaActiva = pista == null
+        ? estadoActual.audioSilenciado
+        : (!estadoActual.audioSilenciado &&
+              estadoActual.audioActivoId == nuevoId);
+    if (yaActiva) return;
+
+    _estadoPistasNotifier.value = estadoActual.copiarCon(
       audioActivoId: nuevoId,
     );
     unawaited(_aplicarPistaAudio(pista));
@@ -2279,11 +2541,35 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     } catch (_) {}
   }
 
-  /// Selecciona una pista de subtítulos (o `null` para desactivarlos).
+  /// Selecciona una pista de subtítulos (o `null` para desactivarlos) y guarda la elección en caché.
   void _seleccionarPistaSubtitulo(PistaMedia? pista) {
     if (!_estaInicializado || _estaSaliendo) return;
     final nuevoId = pista?.id ?? 'no';
-    _estadoPistasNotifier.value = _estadoPistasNotifier.value.copiarCon(
+    final estadoActual = _estadoPistasNotifier.value;
+
+    final nuevaConfig =
+        LogicaPersistenciaPistas.construirActualizacionSubtitulo(
+          previa: _configPistasGuardada,
+          pista: pista,
+          ahoraMs: DateTime.now().millisecondsSinceEpoch,
+        );
+    _configPistasGuardada = nuevaConfig;
+    _subtituloExternoGuardadoExiste = nuevaConfig.subtituloEsExterno;
+    _restauracionSubtituloResuelta = true;
+    unawaited(
+      ServicioPreferencias.guardarConfiguracionPistasVideo(
+        _videoActual.ruta,
+        nuevaConfig,
+      ).catchError((_) {}),
+    );
+
+    final yaActiva = pista == null
+        ? !estadoActual.tieneSubtituloActivo
+        : (estadoActual.tieneSubtituloActivo &&
+              estadoActual.subtituloActivoId == nuevoId);
+    if (yaActiva) return;
+
+    _estadoPistasNotifier.value = estadoActual.copiarCon(
       subtituloActivoId: nuevoId,
     );
     unawaited(_aplicarPistaSubtitulo(pista));
@@ -2293,12 +2579,15 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     try {
       final dynamic platform = _reproductor.platform;
       if (platform != null) {
-        final usarRenderNativo = pista?.esSubtituloImagen ?? false;
-        await _establecerPropiedadMpvSegura(
-          platform,
-          'sub-visibility',
-          usarRenderNativo ? 'yes' : 'no',
-        );
+        final valorVis = (pista?.esSubtituloImagen ?? false) ? 'yes' : 'no';
+        if (_ultimaSubVisibilityAplicada != valorVis) {
+          _ultimaSubVisibilityAplicada = valorVis;
+          await _establecerPropiedadMpvSegura(
+            platform,
+            'sub-visibility',
+            valorVis,
+          );
+        }
       }
       await _reproductor.setSubtitleTrack(
         pista == null ? SubtitleTrack.no() : pista.aSubtitleTrack(),
@@ -3047,8 +3336,32 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       if (result != null && result.files.single.path != null) {
         final rutaSub = result.files.single.path!;
         final nombreSub = result.files.single.name;
+        final dynamic platform = _reproductor.platform;
+        if (platform != null && _ultimaSubVisibilityAplicada != 'no') {
+          _ultimaSubVisibilityAplicada = 'no';
+          await _establecerPropiedadMpvSegura(platform, 'sub-visibility', 'no');
+        }
         final track = SubtitleTrack.uri(rutaSub, title: nombreSub);
         await _reproductor.setSubtitleTrack(track);
+        _rutasSubtitulosExternosCargados.add(
+          LogicaPersistenciaPistas.normalizarRuta(rutaSub),
+        );
+        final nuevaConfig =
+            LogicaPersistenciaPistas.construirActualizacionSubtituloExterno(
+              previa: _configPistasGuardada,
+              rutaExterna: rutaSub,
+              titulo: nombreSub,
+              ahoraMs: DateTime.now().millisecondsSinceEpoch,
+            );
+        _configPistasGuardada = nuevaConfig;
+        _subtituloExternoGuardadoExiste = true;
+        _restauracionSubtituloResuelta = true;
+        unawaited(
+          ServicioPreferencias.guardarConfiguracionPistasVideo(
+            _videoActual.ruta,
+            nuevaConfig,
+          ).catchError((_) {}),
+        );
         await Future<void>.delayed(const Duration(milliseconds: 120));
         if (mounted && !_estaSaliendo) {
           unawaited(_cargarPistasDesdeMotor());
@@ -3120,11 +3433,14 @@ class _PantallaReproductorState extends State<PantallaReproductor>
 
       if (coincidentes.isEmpty) return;
 
-      // Evitar duplicar subtítulos que `sub-auto=fuzzy` ya cargó en libmpv.
-      final rutasYaCargadas = _estadoPistasNotifier.value.pistasSubtitulos
-          .map((p) => p.rutaExterna?.toLowerCase())
-          .whereType<String>()
-          .toSet();
+      // Evitar duplicar subtítulos que ya fueron cargados en libmpv o restaurados desde caché.
+      final rutasYaCargadas = <String>{
+        ..._rutasSubtitulosExternosCargados,
+        ..._estadoPistasNotifier.value.pistasSubtitulos
+            .map((p) => p.rutaExterna)
+            .whereType<String>()
+            .map(LogicaPersistenciaPistas.normalizarRuta),
+      };
 
       final dynamic platform = _reproductor.platform;
       if (platform == null) return;
@@ -3132,14 +3448,17 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       bool seAnadioAlguno = false;
       for (final archivo in coincidentes) {
         if (!mounted || _estaSaliendo || idCarga != _idCargaVideo) return;
-        final rutaNormalizada = archivo.path.toLowerCase();
+        final rutaNormalizada = LogicaPersistenciaPistas.normalizarRuta(
+          archivo.path,
+        );
         if (rutasYaCargadas.contains(rutaNormalizada)) continue;
 
         final nombre = archivo.path.split(Platform.pathSeparator).last;
         try {
-          // `auto` añade el subtítulo a la lista sin expulsar pistas incrustadas.
+          // `auto` añade el subtítulo a la lista sin expulsar pistas incrustadas ni cambiar la selección activa.
           await platform.command(['sub-add', archivo.path, 'auto', nombre]);
           rutasYaCargadas.add(rutaNormalizada);
+          _rutasSubtitulosExternosCargados.add(rutaNormalizada);
           seAnadioAlguno = true;
         } catch (_) {}
       }
