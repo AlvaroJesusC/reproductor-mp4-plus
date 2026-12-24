@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reproductormp4/constantes/temas_app.dart';
+import 'package:reproductormp4/modelos/modelo_config_glassmorphism.dart';
 import 'package:reproductormp4/modelos/modelo_opciones_reproduccion.dart';
 import 'package:reproductormp4/pantallas/pestanas/pestana_ajustes.dart';
 import 'package:reproductormp4/servicios/servicio_preferencias.dart';
 import 'package:reproductormp4/widgets/reproductor/controles_reproductor.dart';
 import 'package:reproductormp4/widgets/reproductor/panel_lateral_opciones.dart';
+import 'package:reproductormp4/widgets/superficie_glass.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -354,6 +356,93 @@ void main() {
         expect(find.byIcon(Icons.replay_10_rounded), findsOneWidget);
         expect(find.byIcon(Icons.forward_10_rounded), findsOneWidget);
         expect(find.byIcon(Icons.playlist_play_rounded), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Minimalista y Lateral aplican botones Glassmorphism con esquinas redondeadas y cero BackdropFilter',
+      (tester) async {
+        tester.view.physicalSize = const Size(840, 390);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final estadoProgreso = ValueNotifier(
+          const EstadoProgresoReproductor(posicionMs: 15000, duracionMs: 120000),
+        );
+        final estadoReproduccion = ValueNotifier(
+          const EstadoReproduccionVideo(reproduciendo: true),
+        );
+        addTearDown(() {
+          estadoProgreso.dispose();
+          estadoReproduccion.dispose();
+        });
+
+        await ServicioPreferencias.guardarConfigGlassmorphism(
+          const ConfigGlassmorphism(
+            activo: true,
+            aplicarEnBotonesReproductor: true,
+            desenfoqueRealGpu: true,
+            intensidad: 0.70,
+          ),
+        );
+
+        // 1. Modo Minimalista: Regresar, Más opciones y Pantalla completa usan SuperficieGlass redondeada
+        await ServicioPreferencias.guardarEstiloControlesReproductor(
+          EstiloControlesReproductor.minimalista,
+        );
+        await tester.pumpWidget(
+          construirReproductor(
+            estadoProgreso: estadoProgreso,
+            estadoReproduccion: estadoReproduccion,
+            esHorizontal: true,
+          ),
+        );
+        await tester.pump();
+
+        expect(find.byType(BackdropFilter), findsNothing);
+        final glassMinimalista = tester
+            .widgetList<SuperficieGlass>(find.byType(SuperficieGlass))
+            .where((g) => !g.esCircular && g.borderRadius != null)
+            .toList();
+        expect(glassMinimalista.length, greaterThanOrEqualTo(3));
+
+        // 2. Modo Lateral: Regresar + 4 botones laterales individuales con esquinas redondeadas
+        await ServicioPreferencias.guardarEstiloControlesReproductor(
+          EstiloControlesReproductor.minimalistaLateral,
+        );
+        await tester.pump();
+
+        expect(find.byType(BackdropFilter), findsNothing);
+        final glassLateral = tester
+            .widgetList<SuperficieGlass>(find.byType(SuperficieGlass))
+            .where((g) => !g.esCircular && g.borderRadius != null)
+            .toList();
+        expect(glassLateral.length, greaterThanOrEqualTo(5));
+
+        // 3. Desactivar Glassmorphism en botones quita el gradiente de cristal al instante
+        await ServicioPreferencias.guardarConfigGlassmorphism(
+          const ConfigGlassmorphism(
+            activo: true,
+            aplicarEnBotonesReproductor: false,
+            intensidad: 0.70,
+          ),
+        );
+        await tester.pump();
+
+        final botonBackGlass = find.ancestor(
+          of: find.byIcon(Icons.arrow_back_rounded),
+          matching: find.byType(SuperficieGlass),
+        );
+        final decoRespaldo = tester
+            .widget<DecoratedBox>(
+              find.descendant(
+                of: botonBackGlass,
+                matching: find.byType(DecoratedBox),
+              ).first,
+            )
+            .decoration as BoxDecoration;
+        expect(decoRespaldo.gradient, isNull);
         expect(tester.takeException(), isNull);
       },
     );

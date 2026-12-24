@@ -550,5 +550,106 @@ void main() {
         isNotNull,
       );
     });
+
+    test('marcarVideoCompletado(true) borra la caché de pistas del video sin afectar otros videos', () async {
+      const videoVisto = '/storage/Movies/visto.mkv';
+      const videoEnCurso = '/storage/Movies/en_curso.mkv';
+      const configVisto = ConfiguracionPistasVideo(
+        audioId: '2',
+        audioIdioma: 'spa',
+        subtituloId: '1',
+        subtituloIdioma: 'eng',
+        actualizadoEnMs: 1000,
+      );
+      const configEnCurso = ConfiguracionPistasVideo(
+        audioId: '1',
+        audioIdioma: 'jpn',
+        subtituloId: '2',
+        subtituloIdioma: 'spa',
+        actualizadoEnMs: 2000,
+      );
+
+      await ServicioPreferencias.guardarConfiguracionPistasVideo(
+        videoVisto,
+        configVisto,
+      );
+      await ServicioPreferencias.guardarConfiguracionPistasVideo(
+        videoEnCurso,
+        configEnCurso,
+      );
+
+      // Marcar como Visto limpia la caché solo de ese video (RAM y disco)
+      await ServicioPreferencias.marcarVideoCompletado(
+        videoVisto,
+        duracionTotalMs: 3600000,
+        completado: true,
+      );
+      await ServicioPreferencias.esperarEscriturasPendientes();
+
+      expect(
+        await ServicioPreferencias.obtenerConfiguracionPistasVideo(videoVisto),
+        isNull,
+      );
+      expect(
+        await ServicioPreferencias.obtenerConfiguracionPistasVideo(videoEnCurso),
+        equals(configEnCurso),
+      );
+
+      // Confirmar persistencia en disco tras simular reinicio de app
+      ServicioPreferencias.reiniciarInstanciaParaPruebas();
+      expect(
+        await ServicioPreferencias.obtenerConfiguracionPistasVideo(videoVisto),
+        isNull,
+      );
+      expect(
+        await ServicioPreferencias.obtenerConfiguracionPistasVideo(videoEnCurso),
+        equals(configEnCurso),
+      );
+
+      // Si días después se vuelve a ver y configurar, se guarda nuevamente en caché
+      const nuevaConfig = ConfiguracionPistasVideo(
+        audioId: '2',
+        audioIdioma: 'eng',
+        subtituloId: 'no',
+        actualizadoEnMs: 9000,
+      );
+      await ServicioPreferencias.guardarConfiguracionPistasVideo(
+        videoVisto,
+        nuevaConfig,
+      );
+      await ServicioPreferencias.esperarEscriturasPendientes();
+      ServicioPreferencias.reiniciarInstanciaParaPruebas();
+      expect(
+        await ServicioPreferencias.obtenerConfiguracionPistasVideo(videoVisto),
+        equals(nuevaConfig),
+      );
+    });
+
+    test('borrarProgresoVideo conserva intacta la caché de pistas de audio y subtítulos', () async {
+      const ruta = '/storage/Movies/reiniciar_progreso.mkv';
+      const config = ConfiguracionPistasVideo(
+        audioId: '2',
+        audioIdioma: 'spa',
+        subtituloId: '1',
+        subtituloIdioma: 'spa',
+        actualizadoEnMs: 4000,
+      );
+
+      await ServicioPreferencias.guardarProgresoVideo(
+        rutaVideo: ruta,
+        posicionMs: 60000,
+        duracionTotalMs: 1200000,
+      );
+      await ServicioPreferencias.guardarConfiguracionPistasVideo(ruta, config);
+      await ServicioPreferencias.borrarProgresoVideo(ruta);
+      await ServicioPreferencias.esperarEscriturasPendientes();
+
+      ServicioPreferencias.reiniciarInstanciaParaPruebas();
+      expect(await ServicioPreferencias.obtenerPosicionGuardada(ruta), 0);
+      expect(
+        await ServicioPreferencias.obtenerConfiguracionPistasVideo(ruta),
+        equals(config),
+      );
+    });
   });
 }

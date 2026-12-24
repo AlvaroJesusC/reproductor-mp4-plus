@@ -696,11 +696,23 @@ class _PantallaReproductorState extends State<PantallaReproductor>
                   posMs < durMs * 0.90 &&
                   posMs > 0 &&
                   !_reproductor.state.completed)) {
+            final salioDeCompletado =
+                _videoActual.estaCompletado || _progresoFinalizadoLimpiado;
             _videoActual.estaCompletado = false;
             if (posMs > 0) {
               _videoActual.posicionGuardadaMs = posMs;
             }
             _progresoFinalizadoLimpiado = false;
+            if (salioDeCompletado &&
+                _configPistasGuardada != null &&
+                _configPistasGuardada!.tienePersonalizacion) {
+              unawaited(
+                ServicioPreferencias.guardarConfiguracionPistasVideo(
+                  _videoActual.ruta,
+                  _configPistasGuardada!,
+                ).catchError((_) {}),
+              );
+            }
           }
         }
         if (durMs > 0) {
@@ -770,6 +782,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         _videoActual.estaCompletado = true;
         _videoActual.posicionGuardadaMs = 0;
         _progresoFinalizadoLimpiado = true;
+        _configPistasGuardada = null;
+        _subtituloExternoGuardadoExiste = false;
         await ServicioPreferencias.marcarVideoCompletado(
           _videoActual.ruta,
           duracionTotalMs: durMs,
@@ -1640,6 +1654,8 @@ class _PantallaReproductorState extends State<PantallaReproductor>
       _progresoFinalizadoLimpiado = false;
       _videoActual.estaCompletado = false;
       _videoActual.posicionGuardadaMs = 0;
+      _configPistasGuardada = null;
+      _subtituloExternoGuardadoExiste = false;
       unawaited(
         () async {
           try {
@@ -2510,6 +2526,12 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     );
     _configPistasGuardada = nuevaConfig;
     _restauracionAudioResuelta = true;
+    // Si el usuario volvió a abrir un video marcado en "Visto" y personaliza pistas
+    // (incluso en 00:00), evitar que al salir se sobreescriba como completado y borre la caché.
+    if (_videoActual.estaCompletado && !_reproductor.state.completed) {
+      _videoActual.estaCompletado = false;
+      _progresoFinalizadoLimpiado = false;
+    }
     unawaited(
       ServicioPreferencias.guardarConfiguracionPistasVideo(
         _videoActual.ruta,
@@ -2556,6 +2578,10 @@ class _PantallaReproductorState extends State<PantallaReproductor>
     _configPistasGuardada = nuevaConfig;
     _subtituloExternoGuardadoExiste = nuevaConfig.subtituloEsExterno;
     _restauracionSubtituloResuelta = true;
+    if (_videoActual.estaCompletado && !_reproductor.state.completed) {
+      _videoActual.estaCompletado = false;
+      _progresoFinalizadoLimpiado = false;
+    }
     unawaited(
       ServicioPreferencias.guardarConfiguracionPistasVideo(
         _videoActual.ruta,
@@ -3356,6 +3382,10 @@ class _PantallaReproductorState extends State<PantallaReproductor>
         _configPistasGuardada = nuevaConfig;
         _subtituloExternoGuardadoExiste = true;
         _restauracionSubtituloResuelta = true;
+        if (_videoActual.estaCompletado && !_reproductor.state.completed) {
+          _videoActual.estaCompletado = false;
+          _progresoFinalizadoLimpiado = false;
+        }
         unawaited(
           ServicioPreferencias.guardarConfiguracionPistasVideo(
             _videoActual.ruta,

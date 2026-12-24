@@ -342,7 +342,7 @@ class ControlesReproductor extends StatelessWidget {
                   alFinalizarCambioProgreso: alFinalizarCambioProgreso,
                   accionFinal: usaRielLateral
                       ? null
-                      : _BotonCircularGlass(
+                      : _BotonCuadradoGlass(
                           icono: esPantallaCompletaHorizontal
                               ? Icons.fullscreen_exit_rounded
                               : Icons.fullscreen_rounded,
@@ -352,6 +352,8 @@ class ControlesReproductor extends StatelessWidget {
                           configGlass: configGlass,
                           tamano: 36,
                           tamanoIcono: 21,
+                          radioBorde: 10,
+                          colorRespaldo: Colors.transparent,
                           alPresionar: alAlternarOrientacion,
                         ),
                 ),
@@ -1495,19 +1497,19 @@ class _BotonPlayPauseAislado extends StatelessWidget {
             esCircular: true,
             esBotonReproductor: true,
             aislarRepintado: false,
-            multiplicadorTinte: estiloMinimalista ? 0.72 : 0.90,
+            multiplicadorTinte: estiloMinimalista ? 0.88 : 0.90,
             colorBorde: Colors.white.withValues(
-              alpha: estiloMinimalista ? 0.70 : 0.88,
+              alpha: estiloMinimalista ? 0.82 : 0.88,
             ),
-            grosorBorde: estiloMinimalista ? 1.5 : 2.0,
+            grosorBorde: estiloMinimalista ? 1.7 : 2.0,
             colorRespaldo: Colors.black.withValues(
               alpha: estiloMinimalista ? 0.30 : 0.40,
             ),
             bordeRespaldo: Border.all(
               color: estiloMinimalista
-                  ? Colors.white.withValues(alpha: 0.85)
+                  ? Colors.white.withValues(alpha: 0.72)
                   : Colors.white,
-              width: estiloMinimalista ? 1.6 : 2.2,
+              width: estiloMinimalista ? 1.5 : 2.2,
             ),
             sombras: const [
               BoxShadow(
@@ -1541,8 +1543,8 @@ class _BotonPlayPauseAislado extends StatelessWidget {
   }
 }
 
-/// Barra superior ultra-limpia del modo minimalista: únicamente regresar, título y
-/// opcionalmente un botón de opciones cuando no se usa riel lateral.
+/// Barra superior ultra-limpia del modo minimalista y lateral: regresar con
+/// esquinas redondeadas de cristal (igual que Estándar), título y opciones.
 class _BarraSuperiorMinimalista extends StatelessWidget {
   final String tituloVideo;
   final ConfigGlassmorphism configGlass;
@@ -1566,37 +1568,15 @@ class _BarraSuperiorMinimalista extends StatelessWidget {
       padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 4),
       child: Row(
         children: [
-          Semantics(
-            button: true,
-            label: 'Regresar',
-            child: SuperficieGlass(
-              configOverride: configGlass,
-              esCircular: true,
-              esBotonReproductor: true,
-              multiplicadorTinte: 0.82,
-              grosorBorde: 0.85,
-              colorRespaldo: Colors.black.withValues(alpha: 0.36),
-              bordeRespaldo: Border.all(
-                color: Colors.white.withValues(alpha: 0.12),
-                width: 0.8,
-              ),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: alRegresar,
-                  customBorder: const CircleBorder(),
-                  child: const SizedBox(
-                    width: 38,
-                    height: 38,
-                    child: Icon(
-                      Icons.arrow_back_rounded,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          _BotonCuadradoGlass(
+            icono: Icons.arrow_back_rounded,
+            tooltip: 'Regresar',
+            configGlass: configGlass,
+            tamano: 36,
+            tamanoIcono: 20,
+            radioBorde: 10,
+            colorRespaldo: Colors.black.withValues(alpha: 0.45),
+            alPresionar: alRegresar,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -1621,12 +1601,15 @@ class _BarraSuperiorMinimalista extends StatelessWidget {
           ),
           if (mostrarBotonOpciones) ...[
             const SizedBox(width: 8),
-            _BotonRielLateral(
+            _BotonCuadradoGlass(
               icono: Icons.more_horiz_rounded,
               tooltip: 'Más opciones',
               configGlass: configGlass,
+              tamano: 36,
+              tamanoIcono: 21,
+              radioBorde: 10,
               mostrarIndicadorActivo: tieneEstadoEspecial,
-              conFondoCircular: true,
+              colorRespaldo: Colors.transparent,
               alPresionar: alAbrirOpciones,
             ),
           ],
@@ -1636,8 +1619,9 @@ class _BarraSuperiorMinimalista extends StatelessWidget {
   }
 }
 
-/// Cápsula vertical translúcida acoplada al lateral derecho en el modo
-/// "Minimalista lateral". Usa DecoratedBox puro (sin BackdropFilter) para 144 Hz constantes.
+/// Columna lateral derecha de botones individuales de cristal con esquinas
+/// redondeadas en el modo "Lateral". Usa `SuperficieGlass` óptico puro
+/// (0 `BackdropFilter`) para fluidez real de 144 Hz sin lag ni recortes GPU.
 class _RielLateralMinimalista extends StatelessWidget {
   final ConfigGlassmorphism configGlass;
   final bool esPantallaCompletaHorizontal;
@@ -1659,141 +1643,137 @@ class _RielLateralMinimalista extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SuperficieGlass(
-      configOverride: configGlass,
-      borderRadius: BorderRadius.circular(22),
-      esBotonReproductor: true,
-      aislarRepintado: false,
-      multiplicadorTinte: 0.90,
-      grosorBorde: 0.85,
-      colorRespaldo: Colors.black.withValues(alpha: 0.44),
-      bordeRespaldo: Border.all(
-        color: Colors.white.withValues(alpha: 0.14),
-        width: 0.85,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-        child: SingleChildScrollView(
-          physics: const ClampingScrollPhysics(),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _BotonRielLateral(
-                icono: Icons.subtitles_outlined,
-                tooltip: 'Subtítulos / Audio',
-                configGlass: configGlass,
-                alPresionar: alMostrarModalPistas,
-              ),
-              const SizedBox(height: 2),
-              _BotonRielLateral(
-                icono: Icons.lock_outline_rounded,
-                tooltip: 'Bloquear pantalla',
-                configGlass: configGlass,
-                alPresionar: alAlternarBloqueo,
-              ),
-              const SizedBox(height: 2),
-              _BotonRielLateral(
-                icono: esPantallaCompletaHorizontal
-                    ? Icons.fullscreen_exit_rounded
-                    : Icons.fullscreen_rounded,
-                tooltip: esPantallaCompletaHorizontal
-                    ? 'Modo vertical'
-                    : 'Pantalla completa',
-                configGlass: configGlass,
-                alPresionar: alAlternarOrientacion,
-              ),
-              const SizedBox(height: 2),
-              _BotonRielLateral(
-                icono: Icons.more_horiz_rounded,
-                tooltip: 'Más opciones',
-                configGlass: configGlass,
-                mostrarIndicadorActivo: tieneEstadoEspecial,
-                alPresionar: alAbrirOpciones,
-              ),
-            ],
+    final respaldo = Colors.black.withValues(alpha: 0.34);
+    return SingleChildScrollView(
+      physics: const ClampingScrollPhysics(),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _BotonCuadradoGlass(
+            icono: Icons.subtitles_outlined,
+            tooltip: 'Subtítulos / Audio',
+            configGlass: configGlass,
+            tamano: 38,
+            tamanoIcono: 20,
+            radioBorde: 11,
+            colorRespaldo: respaldo,
+            alPresionar: alMostrarModalPistas,
           ),
-        ),
+          const SizedBox(height: 6),
+          _BotonCuadradoGlass(
+            icono: Icons.lock_outline_rounded,
+            tooltip: 'Bloquear pantalla',
+            configGlass: configGlass,
+            tamano: 38,
+            tamanoIcono: 20,
+            radioBorde: 11,
+            colorRespaldo: respaldo,
+            alPresionar: alAlternarBloqueo,
+          ),
+          const SizedBox(height: 6),
+          _BotonCuadradoGlass(
+            icono: esPantallaCompletaHorizontal
+                ? Icons.fullscreen_exit_rounded
+                : Icons.fullscreen_rounded,
+            tooltip: esPantallaCompletaHorizontal
+                ? 'Modo vertical'
+                : 'Pantalla completa',
+            configGlass: configGlass,
+            tamano: 38,
+            tamanoIcono: 21,
+            radioBorde: 11,
+            colorRespaldo: respaldo,
+            alPresionar: alAlternarOrientacion,
+          ),
+          const SizedBox(height: 6),
+          _BotonCuadradoGlass(
+            icono: Icons.more_horiz_rounded,
+            tooltip: 'Más opciones',
+            configGlass: configGlass,
+            tamano: 38,
+            tamanoIcono: 21,
+            radioBorde: 11,
+            mostrarIndicadorActivo: tieneEstadoEspecial,
+            colorRespaldo: respaldo,
+            alPresionar: alAbrirOpciones,
+          ),
+        ],
       ),
     );
   }
 }
 
-class _BotonRielLateral extends StatelessWidget {
+/// Botón cuadrado con esquinas redondeadas y cristal óptico 144 Hz, unificando
+/// el acabado Glassmorphism de Estándar en los modos Minimalista y Lateral.
+class _BotonCuadradoGlass extends StatelessWidget {
   final IconData icono;
   final String tooltip;
   final ConfigGlassmorphism configGlass;
+  final double tamano;
+  final double tamanoIcono;
+  final double radioBorde;
   final bool mostrarIndicadorActivo;
-  final bool conFondoCircular;
+  final Color colorRespaldo;
   final VoidCallback alPresionar;
 
-  const _BotonRielLateral({
+  const _BotonCuadradoGlass({
     required this.icono,
     required this.tooltip,
     required this.configGlass,
+    this.tamano = 38,
+    this.tamanoIcono = 20,
+    this.radioBorde = 10,
     this.mostrarIndicadorActivo = false,
-    this.conFondoCircular = false,
+    this.colorRespaldo = Colors.transparent,
     required this.alPresionar,
   });
 
   @override
   Widget build(BuildContext context) {
-    final contenido = SizedBox(
-      width: 38,
-      height: 38,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Icon(icono, color: Colors.white, size: 20),
-          if (mostrarIndicadorActivo)
-            Positioned(
-              top: 7,
-              right: 7,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: ColoresApp.acentoPrimario,
-                  shape: BoxShape.circle,
-                ),
-                child: const SizedBox(width: 6, height: 6),
-              ),
-            ),
-        ],
-      ),
-    );
-
+    final borde = BorderRadius.circular(radioBorde);
     return Tooltip(
       message: tooltip,
       child: Semantics(
         button: true,
         label: tooltip,
-        child: conFondoCircular
-            ? SuperficieGlass(
-                configOverride: configGlass,
-                esCircular: true,
-                esBotonReproductor: true,
-                multiplicadorTinte: 0.82,
-                grosorBorde: 0.85,
-                colorRespaldo: Colors.black.withValues(alpha: 0.36),
-                bordeRespaldo: Border.all(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  width: 0.8,
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: alPresionar,
-                    customBorder: const CircleBorder(),
-                    child: contenido,
-                  ),
-                ),
-              )
-            : Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: alPresionar,
-                  borderRadius: BorderRadius.circular(19),
-                  child: contenido,
+        child: SuperficieGlass(
+          configOverride: configGlass,
+          borderRadius: borde,
+          esBotonReproductor: true,
+          aislarRepintado: false,
+          multiplicadorTinte: 0.92,
+          grosorBorde: 0.95,
+          colorRespaldo: colorRespaldo,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: alPresionar,
+              borderRadius: borde,
+              child: SizedBox(
+                width: tamano,
+                height: tamano,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Icon(icono, color: Colors.white, size: tamanoIcono),
+                    if (mostrarIndicadorActivo)
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: ColoresApp.acentoPrimario,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const SizedBox(width: 6, height: 6),
+                        ),
+                      ),
+                  ],
                 ),
               ),
+            ),
+          ),
+        ),
       ),
     );
   }

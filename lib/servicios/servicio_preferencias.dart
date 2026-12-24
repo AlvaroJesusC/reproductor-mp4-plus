@@ -575,11 +575,15 @@ class ServicioPreferencias {
   }
 
   /// Marca un video como completado (o no completado) y limpia su posición guardada.
+  /// Cuando pasa a estado completado/visto (`completado == true`), también
+  /// elimina la caché de pistas de audio y subtítulos de ese video.
   static Future<void> marcarVideoCompletado(
     String rutaVideo, {
     int? duracionTotalMs,
     bool completado = true,
   }) {
+    final eliminadoEnRam =
+        completado && (_cachePistasVideos?.remove(rutaVideo) != null);
     return _encolarEscrituraProgreso(() async {
       final prefs = await _obtenerInstancia();
       final completados = _leerCompletadosDesdePrefs(prefs);
@@ -589,6 +593,13 @@ class ServicioPreferencias {
         if (duracionTotalMs != null && duracionTotalMs > 0) {
           await prefs.setInt('dur_$rutaVideo', duracionTotalMs);
         }
+        await _encolarEscrituraPistas(() async {
+          final cachePistas = _cargarCachePistasDesdePrefs(prefs);
+          final eliminadoEnDisco = cachePistas.remove(rutaVideo) != null;
+          if (eliminadoEnRam || eliminadoEnDisco) {
+            await _persistirCachePistasEnPrefs(prefs, cachePistas);
+          }
+        });
       } else {
         completados.remove(rutaVideo);
         await prefs.remove('pos_$rutaVideo');
@@ -1410,12 +1421,13 @@ class ServicioPreferencias {
   /// Elimina de la caché la configuración de pistas guardada para [rutaVideo].
   static Future<void> eliminarConfiguracionPistasVideo(String rutaVideo) {
     if (rutaVideo.trim().isEmpty) return Future<void>.value();
-    _cachePistasVideos?.remove(rutaVideo);
+    final eliminadoEnRam = _cachePistasVideos?.remove(rutaVideo) != null;
 
     return _encolarEscrituraPistas(() async {
       final prefs = await _obtenerInstancia();
       final cache = _cargarCachePistasDesdePrefs(prefs);
-      if (cache.remove(rutaVideo) != null) {
+      final eliminadoEnDisco = cache.remove(rutaVideo) != null;
+      if (eliminadoEnRam || eliminadoEnDisco) {
         await _persistirCachePistasEnPrefs(prefs, cache);
       }
     });
