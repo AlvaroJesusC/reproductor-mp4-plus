@@ -34,6 +34,7 @@ import '../servicios/servicio_preferencias.dart';
 import '../widgets/dialogo_informacion_video.dart';
 import '../widgets/superficie_glass.dart';
 import '../widgets/reproductor/aviso_siguiente_video.dart';
+import '../widgets/reproductor/boton_desbloqueo_flotante.dart';
 import '../widgets/reproductor/boton_saltar_capitulo.dart';
 import '../widgets/reproductor/capa_subtitulos_estilizados.dart';
 import '../widgets/reproductor/carrusel_mas_videos_reproductor.dart';
@@ -5064,72 +5065,11 @@ class _PantallaReproductorState extends State<PantallaReproductor>
   );
   }
 
-  /// Botón de desbloqueo ergonómico en la zona inferior izquierda (alineado con la posición del candado).
+  /// Botón de desbloqueo Glassmorphism personalizable en tamaño, posición y estilo.
   Widget _construirBotonDesbloqueoFlotante() {
-    final insets = MediaQuery.paddingOf(context);
-    return Positioned(
-      bottom: 18 + insets.bottom,
-      left: 18 + insets.left,
-      child: AnimatedOpacity(
-        opacity: _mostrarBotonDesbloqueo ? 1.0 : 0.0,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeInOut,
-        child: IgnorePointer(
-          ignoring: !_mostrarBotonDesbloqueo,
-          child: SuperficieGlass(
-            borderRadius: BorderRadius.circular(24),
-            esBotonReproductor: true,
-            colorBorde: ColoresApp.acentoAmbar.withValues(alpha: 0.8),
-            grosorBorde: 1.4,
-            multiplicadorTinte: 1.15,
-            colorRespaldo: Colors.black.withValues(alpha: 0.75),
-            bordeRespaldo: Border.all(
-              color: ColoresApp.acentoAmbar.withValues(alpha: 0.8),
-              width: 1.4,
-            ),
-            sombras: const [
-              BoxShadow(
-                color: Colors.black54,
-                blurRadius: 10,
-                offset: Offset(0, 3),
-              ),
-            ],
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: _alternarBloqueo,
-                borderRadius: BorderRadius.circular(24),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 9,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.lock_rounded,
-                        color: ColoresApp.acentoAmbar,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 7),
-                      const Text(
-                        'Desbloquear',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.3,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    return CapaBotonDesbloqueoFlotante(
+      visible: _mostrarBotonDesbloqueo,
+      alDesbloquear: _alternarBloqueo,
     );
   }
 }

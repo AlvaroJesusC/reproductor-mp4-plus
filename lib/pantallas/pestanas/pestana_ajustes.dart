@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../constantes/colores_app.dart';
 import '../../modelos/modelo_aviso_siguiente_video.dart';
+import '../../modelos/modelo_config_boton_desbloqueo.dart';
 import '../../modelos/modelo_config_fondo_difuminado.dart';
 import '../../modelos/modelo_config_glassmorphism.dart';
 import '../../modelos/modelo_opciones_reproduccion.dart';
@@ -14,6 +15,7 @@ import '../../modelos/modelo_paleta_acento.dart';
 import '../../servicios/servicio_preferencias.dart';
 import '../../widgets/dialogo_color_acento.dart';
 import '../../widgets/modal_aviso_siguiente_video.dart';
+import '../../widgets/modal_boton_desbloqueo.dart';
 import '../../widgets/modal_fondo_difuminado.dart';
 import '../../widgets/modal_glassmorphism.dart';
 
@@ -80,7 +82,7 @@ class PestanaAjustesState extends State<PestanaAjustes>
     super.dispose();
   }
 
-  static const int _totalElementos = 24;
+  static const int _totalElementos = 25;
 
   @override
   Widget build(BuildContext context) {
@@ -444,6 +446,24 @@ class PestanaAjustesState extends State<PestanaAjustes>
         ),
       ),
       18 => _ContenedorFilaGrupoAjuste(
+        posicion: _PosicionEnGrupo.medio,
+        child: ValueListenableBuilder<ConfigBotonDesbloqueo>(
+          valueListenable: ServicioPreferencias.configBotonDesbloqueoNotifier,
+          builder: (context, configDesbloqueo, _) {
+            return _FilaAccionAjuste(
+              icono: Icons.lock_open_rounded,
+              titulo: 'Botón de desbloqueo',
+              subtitulo: configDesbloqueo.resumenDetalle,
+              etiquetaValor: configDesbloqueo.resumenCorto,
+              alPresionar: () {
+                unawaited(HapticFeedback.selectionClick());
+                unawaited(ModalBotonDesbloqueo.mostrar(context));
+              },
+            );
+          },
+        ),
+      ),
+      19 => _ContenedorFilaGrupoAjuste(
         posicion: _PosicionEnGrupo.ultimo,
         child: ValueListenableBuilder<double>(
           valueListenable: ServicioPreferencias.opacidadPanelesNotifier,
@@ -465,11 +485,11 @@ class PestanaAjustesState extends State<PestanaAjustes>
       ),
 
       // ── BIBLIOTECA ──
-      19 => const Padding(
+      20 => const Padding(
         padding: EdgeInsets.only(top: 20, bottom: 8),
         child: _EncabezadoSeccionAjustes(titulo: 'Biblioteca'),
       ),
-      20 => _ContenedorFilaGrupoAjuste(
+      21 => _ContenedorFilaGrupoAjuste(
         posicion: _PosicionEnGrupo.primero,
         child: ValueListenableBuilder<bool>(
           valueListenable: ServicioPreferencias.barraIndiceAlfabeticoNotifier,
@@ -490,7 +510,7 @@ class PestanaAjustesState extends State<PestanaAjustes>
           },
         ),
       ),
-      21 => _ContenedorFilaGrupoAjuste(
+      22 => _ContenedorFilaGrupoAjuste(
         posicion: _PosicionEnGrupo.ultimo,
         child: ValueListenableBuilder<CriterioOrdenVideos>(
           valueListenable: ServicioPreferencias.criterioOrdenNotifier,
@@ -509,7 +529,7 @@ class PestanaAjustesState extends State<PestanaAjustes>
       ),
 
       // ── APLICACIÓN ──
-      22 => const Padding(
+      23 => const Padding(
         padding: EdgeInsets.only(top: 20, bottom: 8),
         child: _EncabezadoSeccionAjustes(titulo: 'Aplicación'),
       ),

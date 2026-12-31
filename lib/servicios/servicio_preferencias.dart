@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constantes/colores_app.dart';
 import '../modelos/modelo_aviso_siguiente_video.dart';
+import '../modelos/modelo_config_boton_desbloqueo.dart';
 import '../modelos/modelo_config_fondo_difuminado.dart';
 import '../modelos/modelo_config_glassmorphism.dart';
 import '../modelos/modelo_config_pistas_video.dart';
@@ -112,6 +113,7 @@ class ServicioPreferencias {
     configAvisoSiguienteNotifier.value = ConfigAvisoSiguienteVideo.porDefecto;
     configFondoDifuminadoNotifier.value = ConfigFondoDifuminado.porDefecto;
     configGlassmorphismNotifier.value = ConfigGlassmorphism.porDefecto;
+    configBotonDesbloqueoNotifier.value = ConfigBotonDesbloqueo.porDefecto;
     tamanoMiniReproductorNotifier.value = TamanoMiniReproductor.porDefecto;
   }
 
@@ -1262,6 +1264,39 @@ class ServicioPreferencias {
     return config;
   }
 
+  // ===================== BOTÓN FLOTANTE DE DESBLOQUEO =====================
+  static const String _prefClaveConfigBotonDesbloqueo =
+      'config_boton_desbloqueo_v1';
+
+  /// Notificador reactivo del tamaño, posición y estilo del botón de desbloqueo
+  /// del reproductor cuando la pantalla está bloqueada.
+  static final ValueNotifier<ConfigBotonDesbloqueo>
+  configBotonDesbloqueoNotifier = ValueNotifier<ConfigBotonDesbloqueo>(
+    ConfigBotonDesbloqueo.porDefecto,
+  );
+
+  /// Guarda la configuración del botón de desbloqueo y actualiza la UI en vivo.
+  static Future<void> guardarConfigBotonDesbloqueo(
+    ConfigBotonDesbloqueo config,
+  ) async {
+    final norm = config.normalizar();
+    configBotonDesbloqueoNotifier.value = norm;
+    final prefs = await _obtenerInstancia();
+    await prefs.setString(_prefClaveConfigBotonDesbloqueo, norm.aJson());
+  }
+
+  /// Recupera desde disco la configuración del botón de desbloqueo.
+  static Future<ConfigBotonDesbloqueo> obtenerConfigBotonDesbloqueo() async {
+    final prefs = await _obtenerInstancia();
+    final config = ConfigBotonDesbloqueo.desdeJson(
+      prefs.getString(_prefClaveConfigBotonDesbloqueo),
+    );
+    if (configBotonDesbloqueoNotifier.value != config) {
+      configBotonDesbloqueoNotifier.value = config;
+    }
+    return config;
+  }
+
   // ===================== TAMAÑO DEL MINI-REPRODUCTOR FLOTANTE =====================
   static const String _prefClaveTamanoMiniReproductor =
       'tamano_mini_reproductor_v1';
@@ -1453,6 +1488,7 @@ class ServicioPreferencias {
       obtenerConfigAvisoSiguiente(),
       obtenerConfigFondoDifuminado(),
       obtenerConfigGlassmorphism(),
+      obtenerConfigBotonDesbloqueo(),
       obtenerTamanoMiniReproductor(),
     ]);
   }
