@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../constantes/colores_app.dart';
@@ -18,6 +19,12 @@ import '../widgets/modal_orden_videos.dart';
 import '../widgets/superficie_glass.dart';
 import '../modulos/pip/envoltorio_pip_scaffold.dart';
 import '../modulos/pip/gestor_pip_global.dart';
+import '../modulos/telegram/boton_bandeja_telegram.dart';
+import '../modulos/telegram/modal_video_compartido.dart';
+import '../modulos/telegram/modelo_video_compartido.dart';
+import '../modulos/telegram/pantalla_bandeja_telegram.dart';
+import '../modulos/telegram/servicio_bandeja_telegram.dart';
+import '../modulos/telegram/servicio_compartido_nativo.dart';
 import 'pantalla_reproductor.dart';
 import 'pestanas/pestana_ajustes.dart';
 import 'pestanas/pestana_carpetas.dart';
@@ -69,6 +76,10 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
   // Timer para comprobar actualizaciones de forma desacoplada y segura
   Timer? _timerActualizacion;
 
+  // Control para recibir videos compartidos desde Telegram sin apilar modales
+  bool _modalCompartidoAbierto = false;
+  LoteCompartidoRecibido? _loteCompartidoEnCola;
+
   @override
   void initState() {
     super.initState();
@@ -80,12 +91,19 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
     _verificarPermisosYRecargar();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _verificarActualizacionesSilencioso();
+      unawaited(
+        ServicioCompartidoNativo.inicializar(
+          alRecibir: _alRecibirVideosCompartidos,
+        ),
+      );
+      unawaited(ServicioBandejaTelegram.escanearBandeja());
     });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    ServicioCompartidoNativo.desvincularListener();
     ServicioPreferencias.versionProgreso.removeListener(
       _alCambiarProgresoGlobal,
     );
@@ -101,6 +119,11 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(
+        ServicioBandejaTelegram.escanearBandeja(
+          videosBiblioteca: _todosLosVideos,
+        ),
+      );
       final esRutaActual = ModalRoute.of(context)?.isCurrent ?? false;
       if (esRutaActual) {
         unawaited(_actualizarProgresoEnMemoria());
@@ -196,6 +219,9 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
 
     try {
       final videos = await ServicioAlmacenamientoVideo.escanearTodosLosVideos();
+      unawaited(
+        ServicioBandejaTelegram.escanearBandeja(videosBiblioteca: videos),
+      );
       final sinCambios = !forzarLimpiezaCache &&
           _bibliotecaEquivalente(_todosLosVideos, videos);
       if (sinCambios) {
@@ -303,6 +329,140 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
 
   void _irACarpetas() {
     _seleccionarPestana(2);
+  }
+
+  /// Abre el apartado dedicado de la Bandeja de Telegram.
+  void _abrirBandejaTelegram() {
+    if (!mounted) return;
+    unawaited(
+      PantallaBandejaTelegram.abrir(
+        context,
+        carpetasBiblioteca: _carpetasVideos,
+        alCambiarBiblioteca: () {
+          unawaited(_cargarVideos(forzarLimpiezaCache: true));
+        },
+      ),
+    );
+  }
+
+  /// Gestiona videos recibidos mediante "Compartir → Reproductor MP4" o "Abrir con".
+  void _alRecibirVideosCompartidos(LoteCompartidoRecibido lote) {
+    if (!mounted || lote.videos.isEmpty) return;
+    if (_modalCompartidoAbierto) {
+      _loteCompartidoEnCola = lote;
+      return;
+    }
+    unawaited(_procesarLoteCompartido(lote));
+  }
+
+  Future<void> _procesarLoteCompartido(LoteCompartidoRecibido lote) async {
+    _modalCompartidoAbierto = true;
+    try {
+      // Si Android envió ACTION_VIEW (Abrir con Reproductor MP4), reproducir directo
+      if (lote.esReproduccionDirecta && lote.esUnico) {
+        final modelo = await ServicioCompartidoNativo.prepararParaReproducir(
+          lote.videos.first,
+        );
+        if (modelo != null && mounted) {
+          await PantallaReproductor.abrir(
+            context,
+            modelo,
+            listaReproduccion: [modelo],
+            indiceInicial: 0,
+          );
+          if (mounted) unawaited(_actualizarProgresoEnMemoria());
+        }
+        return;
+      }
+
+      if (!mounted) return;
+      final resultado = await ModalVideoCompartido.mostrar(
+        context,
+        lote: lote,
+        carpetasBiblioteca: _carpetasVideos,
+      );
+      if (!mounted || resultado == null) return;
+
+      if (resultado.soloReproducir &&
+          resultado.videoTemporalParaReproducir != null) {
+        final temp = resultado.videoTemporalParaReproducir!;
+        await PantallaReproductor.abrir(
+          context,
+          temp,
+          listaReproduccion: [temp],
+          indiceInicial: 0,
+        );
+        if (mounted) unawaited(_actualizarProgresoEnMemoria());
+        return;
+      }
+
+      if (resultado.guardado) {
+        final rutaPrincipal = resultado.rutasGuardadas.isNotEmpty
+            ? resultado.rutasGuardadas.first
+            : null;
+        final messenger = ScaffoldMessenger.of(context);
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(
+                  Icons.check_circle_rounded,
+                  color: ColoresApp.acentoVerde,
+                  size: 19,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    resultado.mensaje ?? 'Video guardado en tu biblioteca',
+                    style: const TextStyle(color: Colors.white, fontSize: 13.5),
+                  ),
+                ),
+              ],
+            ),
+            action: rutaPrincipal != null
+                ? SnackBarAction(
+                    label: 'Ver ahora',
+                    textColor: ColoresApp.acentoSecundario,
+                    onPressed: () {
+                      unawaited(_reproducirRutaGuardada(rutaPrincipal));
+                    },
+                  )
+                : null,
+            duration: const Duration(seconds: 4),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: ColoresApp.bordeElevado),
+            ),
+            backgroundColor: ColoresApp.fondoTarjetaElevada,
+          ),
+        );
+      }
+    } finally {
+      _modalCompartidoAbierto = false;
+      final enCola = _loteCompartidoEnCola;
+      _loteCompartidoEnCola = null;
+      if (enCola != null && mounted) {
+        unawaited(_procesarLoteCompartido(enCola));
+      }
+    }
+  }
+
+  Future<void> _reproducirRutaGuardada(String ruta) async {
+    final archivo = File(ruta);
+    if (!await archivo.exists() || !mounted) return;
+    final video = await ModeloVideo.desdeArchivoAsync(archivo);
+    if (!mounted) return;
+    await PantallaReproductor.abrir(
+      context,
+      video,
+      listaReproduccion: [video],
+      indiceInicial: 0,
+    );
+    if (mounted) {
+      unawaited(_actualizarProgresoEnMemoria());
+    }
   }
 
   String _subtituloContextual(int indice) {
@@ -799,6 +959,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal>
                   );
                 },
               ),
+              BotonBandejaTelegram(alPresionar: _abrirBandejaTelegram),
               if (_estaActualizando)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
